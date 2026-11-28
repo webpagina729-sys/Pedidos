@@ -2113,6 +2113,7 @@ let ESTADOS_CONFIRMADOS = {};
 let ESTADOS_PAGADOS = {};
 let ESTADOS_ELIMINADOS = {};   // pedidoId -> true, si se eliminó/no se aprobó en index(1).html
 let SOCIEDADES_POR_PEDIDO_ID = {}; // 🆕 pedidoId -> datos de la sociedad (ver loadData())
+let SOCIEDAD_POR_CODIGO_MIEMBRO = {}; // 🆕 codigoVendedor -> sociedad "en formación" a la que pertenece (ver loadData())
 let _autoRefreshPedidosTimer = null; // 🔧 NUEVO: ver loadData() — refresco automático cada 20min
 let CLIENTES_TODOS = [];   // clientes de TODOS los revendedores (workerwebcliente /clientes)
 let REVENDEDORES_TODOS = []; // 🔧 NUEVO: TODOS los revendedores registrados (usuarios), tengan pedidos o no
@@ -2923,6 +2924,23 @@ async function loadData() {
     SOCIEDADES_POR_PEDIDO_ID = {};
     if (sociedadesRes && sociedadesRes.ok && Array.isArray(sociedadesRes.pedidos)) {
         sociedadesRes.pedidos.forEach(s => { if (s.pedidoId) SOCIEDADES_POR_PEDIDO_ID[s.pedidoId] = s; });
+    }
+    // 🆕 NUEVO: código de integrante → datos de SU sociedad "en formación"
+    // (sin pedido pooled todavía — ver sociedadesEnProceso). Esto es
+    // DISTINTO de SOCIEDADES_POR_PEDIDO_ID (que es para el pedido pooled
+    // de handlePagar): acá cubre el caso de integrantes que ya compraron
+    // cada uno por su cuenta en tienda.html, sin pasar por el botón
+    // "Pagar" grupal de sociedad.html. Se usa en renderRevendedoresAnidados
+    // para agrupar sus cintas sueltas bajo una sola cinta "SOCIEDAD" a
+    // nombre del creador, y en pintarSociedades()/renderCiudadesCantidadSociedades
+    // para que esa actividad cuente en "Ciudades con + sociedades".
+    SOCIEDAD_POR_CODIGO_MIEMBRO = {};
+    if (sociedadesRes && sociedadesRes.ok && Array.isArray(sociedadesRes.sociedadesEnProceso)) {
+        sociedadesRes.sociedadesEnProceso.forEach(s => {
+            (s.miembros || []).forEach(m => {
+                if (m && m.codigo) SOCIEDAD_POR_CODIGO_MIEMBRO[m.codigo] = s;
+            });
+        });
     }
     CLIENTES_TODOS      = (clientesRes && clientesRes.ok && Array.isArray(clientesRes.clientes)) ? clientesRes.clientes : [];
     REVENDEDORES_TODOS  = (revendedoresRes && revendedoresRes.ok && Array.isArray(revendedoresRes.revendedores)) ? revendedoresRes.revendedores : [];
@@ -3879,7 +3897,10 @@ function renderRevendedoresAnidados(gsDelEstado, estado, contenidoFn, footerFn, 
         porVendedor[k].push(g);
     });
 
-    return Object.entries(porVendedor).map(([codigo, gs]) => {
+    // Cinta de un solo revendedor (markup sin cambios respecto de antes —
+    // se separó en función aparte para poder reusarla también adentro de
+    // la cinta "SOCIEDAD", ver más abajo).
+    function cintaRevendedor(codigo, gs) {
         const nombre = vendorLabel(codigo);
         const vId = `${idPrefix}rv-${estado}-${codigo}`.replace(/[^a-zA-Z0-9-]/g, '_');
         const totalU = gs.reduce((s,g) => s + (g.items||[]).reduce((a,i)=>a+(Number(i.cantidad)||1),0), 0);
@@ -3898,7 +3919,51 @@ function renderRevendedoresAnidados(gsDelEstado, estado, contenidoFn, footerFn, 
                 ${renderCategoriasAnidadas(gs, estado, codigo, contenidoFn, footerFn, idPrefix)}
             </div></div>
         </div>`;
-    }).join('');
+    }
+
+    // 🆕 NUEVO: agrupar bajo UNA sola cinta "SOCIEDAD" (a nombre del
+    // creador) a los revendedores que son integrantes de una misma
+    // sociedad "en formación" (compraron cada uno por su cuenta en
+    // tienda.html, sin pasar por el botón "Pagar" grupal — ver
+    // SOCIEDAD_POR_CODIGO_MIEMBRO, armado en loadData()) y que ya tengan
+    // pedidos propios en ESTE estado. Alcanza con que 1 solo integrante
+    // tenga pedidos para que se forme la cinta — los demás se suman ahí
+    // adentro a medida que van comprando, sin que el pedido del primero
+    // "salte" de lugar. Un revendedor sin sociedad, o cuya sociedad no
+    // tiene a nadie más con pedidos acá, se sigue viendo exactamente
+    // igual que siempre (cinta suelta, sin cambios).
+    const sociedadesYaRenderizadas = new Set();
+    const htmlPartes = [];
+    Object.keys(porVendedor).forEach(codigo => {
+        const soc = SOCIEDAD_POR_CODIGO_MIEMBRO[codigo];
+        if (!soc) {
+            htmlPartes.push(cintaRevendedor(codigo, porVendedor[codigo]));
+            return;
+        }
+        if (sociedadesYaRenderizadas.has(soc.sociedadId)) return; // ya se incluyó junto con el primer integrante
+        sociedadesYaRenderizadas.add(soc.sociedadId);
+        const codigosDeEstaSociedad = (soc.miembros || []).map(m => m.codigo).filter(c => porVendedor[c]);
+        const cintasIntegrantes = codigosDeEstaSociedad.map(c => cintaRevendedor(c, porVendedor[c])).join('');
+        const totalPed = codigosDeEstaSociedad.reduce((s,c) => s + porVendedor[c].length, 0);
+        const socId = `${idPrefix}soc-${estado}-${soc.sociedadId}`.replace(/[^a-zA-Z0-9-]/g, '_');
+        htmlPartes.push(`<div class="ribbon" id="${socId}" style="margin-bottom:8px;border-color:var(--blue)">
+            <div class="ribbon-head" onclick="toggleRibbonEl('${socId}')">
+                <div class="ribbon-main">
+                    <div class="vendor-avatar" style="width:28px;height:28px;font-size:11px;margin:0;background:var(--blue);color:#fff">${initials(soc.creadorNombre || '')}</div>
+                    <span class="r-name">${esc(soc.creadorNombre || 'Sociedad')}</span>
+                    <span style="background:var(--blue);color:#fff;font-size:10px;font-weight:800;padding:2px 8px;border-radius:20px;line-height:1.5;letter-spacing:.03em;margin-left:6px">SOCIEDAD</span>
+                </div>
+                <div class="ribbon-meta">
+                    <span class="r-code">${codigosDeEstaSociedad.length} integrante${codigosDeEstaSociedad.length === 1 ? '' : 's'} · ${totalPed} ped.</span>
+                    <svg class="r-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+                </div>
+            </div>
+            <div class="ribbon-body"><div class="ribbon-inner">
+                ${cintasIntegrantes}
+            </div></div>
+        </div>`);
+    });
+    return htmlPartes.join('');
 }
 
 // Sub-sub-cintas por Categoría dentro de un revendedor.
@@ -11444,10 +11509,33 @@ window.addEventListener('load', init);
     // categorías, mejores sociedades y vendedores más activos). Se llama
     // siempre después de pintar el innerHTML, para que los <canvas> ya
     // existan en el DOM.
+    // 🆕 Una sociedad "en formación" (sin pedidoId pooled todavía) cuenta como
+    // actividad real cuando AL MENOS UN integrante ya tiene, en panelGestion,
+    // un pedido propio con estadoReal 'aprobado' (o más avanzado,
+    // 'confirmado') — ver SOCIEDAD_POR_CODIGO_MIEMBRO, usado también para
+    // agrupar las cintas en "Estados de pedidos". 1 solo integrante alcanza.
+    function _socEnFormacionConActividad(enFormacion) {
+        return (enFormacion || []).filter(function (soc) {
+            return (soc.miembros || []).some(function (m) {
+                var cod = (m.codigo || '').toUpperCase();
+                if (!cod) return false;
+                return panelGestion.some(function (g) {
+                    return g.codigoVendedor === cod && (g.estadoReal === 'aprobado' || g.estadoReal === 'confirmado');
+                });
+            });
+        });
+    }
+
     function pintarEstadisticasSociedades(pagadas, enProceso, enFormacion) {
         renderFacturacionSociedades(pagadas);
         renderCategoriasDonutSociedades([].concat(enFormacion || [], enProceso || [], pagadas));
-        renderCiudadesCantidadSociedades(enProceso || [], pagadas);
+        // 🔧 FIX: "Ciudades con + sociedades" antes solo contaba sociedades con
+        // pedidoId pooled (pagadas/enProceso) como "pendientes" — una sociedad
+        // en formación cuyos integrantes ya piden sueltos por tienda.html
+        // (sin pasar por "Pagar" grupal) quedaba afuera aunque tuviera
+        // actividad real. Ahora se suman también esas, sin tocar pagadas/
+        // enProceso ni su lógica de "pedidoId pooled" en ningún otro lado.
+        renderCiudadesCantidadSociedades((enProceso || []).concat(_socEnFormacionConActividad(enFormacion)), pagadas);
         renderCiudadesBarSociedades(pagadas);
         var itemsMejores = pagadas.map(function (s) {
             return { nombre: s.creadorNombre || s.creadorCodigo, sub: s.ciudadLabel || s.ciudad, valor: _socGananciaTotal(s) };
