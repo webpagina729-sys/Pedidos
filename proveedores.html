@@ -83,6 +83,13 @@ body { background: var(--bg); color: var(--text); font-family: var(--font); font
 .turnstile-gate-box { text-align: center; }
 .turnstile-gate-icon { width: 40px; height: 40px; margin: 0 auto 14px; color: var(--blue); }
 #turnstile-gate-widget { display: flex; justify-content: center; margin: 6px 0 4px; min-height: 65px; }
+/* 🔧 FIX: si Cloudflare necesita mostrar su propio desafío interactivo
+   (pantalla "Verificando..."), ese estado no respeta data-theme/data-size
+   — lo arma Cloudflare con el tamaño que necesita. Esto solo contiene el
+   widget dentro de un ancho máximo prolijo, centrado, para que nunca se
+   vea como un cuadro suelto ocupando todo el modal. No afecta tema ni
+   tamaño del widget en su estado normal. */
+.cf-turnstile { max-width: 300px; margin-left: auto; margin-right: auto; }
 .turnstile-gate-error { display: none; background: var(--red-pale); color: var(--red); border: 1px solid rgba(244,63,94,.3); padding: 10px 13px; border-radius: 9px; font-size: 11.5px; margin-top: 14px; line-height: 1.5; text-align: left; }
 .turnstile-gate-error.show { display: block; }
 .turnstile-gate-retry { display: none; width: 100%; margin-top: 12px; }
@@ -402,7 +409,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--font); font
         <svg class="turnstile-gate-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
         <h1>Panel de Proveedores</h1>
         <p>Antes de continuar, confirmá que no sos un robot.</p>
-        <div id="turnstile-gate-widget" class="cf-turnstile" data-sitekey="0x4AAAAAAEuP7UTtW1odDnHM" data-theme="dark" data-size="compact" data-callback="onTurnstileGateOk" data-expired-callback="onTurnstileGateExpired" data-error-callback="onTurnstileGateError"></div>
+        <div id="turnstile-gate-widget" class="cf-turnstile" data-sitekey="0x4AAAAAAEuP7UTtW1odDnHM" data-theme="light" data-size="flexible" data-callback="onTurnstileGateOk" data-expired-callback="onTurnstileGateExpired" data-error-callback="onTurnstileGateError"></div>
         <p class="turnstile-gate-error" id="turnstile-gate-error">No se pudo verificar automáticamente. Si el casillero no aparece o falló, probá de nuevo.</p>
         <button type="button" class="modal-btn modal-btn-primary turnstile-gate-retry" id="turnstile-gate-retry-btn" onclick="reintentarTurnstileGate()">Reintentar verificación</button>
     </div>
@@ -613,7 +620,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--font); font
                  gate de entrada ya se gasta al cargar los pedidos, antes de
                  llegar acá). Ver onOfTurnstileOk()/enviarRegistroOficial(). -->
             <div style="display:flex;justify-content:center;margin:2px 0 12px">
-                <div id="of-turnstile-widget" class="cf-turnstile" data-sitekey="0x4AAAAAAEuP7UTtW1odDnHM" data-theme="dark" data-size="compact" data-callback="onOfTurnstileOk" data-expired-callback="onOfTurnstileExpired" data-error-callback="onOfTurnstileError"></div>
+                <div id="of-turnstile-widget" class="cf-turnstile" data-sitekey="0x4AAAAAAEuP7UTtW1odDnHM" data-theme="light" data-size="flexible" data-callback="onOfTurnstileOk" data-expired-callback="onOfTurnstileExpired" data-error-callback="onOfTurnstileError"></div>
             </div>
             <div class="modal-actions">
                 <button type="button" class="modal-btn modal-btn-primary" id="of-btn-enviar" disabled onclick="enviarRegistroOficial()">Registrarme como Proveedor Oficial</button>
@@ -677,7 +684,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--font); font
             <div id="acc-password-confirm-error" style="font-size:11px;color:#f43f5e;margin-top:4px"></div>
         </div>
         <div style="display:flex;justify-content:center;margin:2px 0 12px">
-            <div id="acc-turnstile-widget" class="cf-turnstile" data-sitekey="0x4AAAAAAEuP7UTtW1odDnHM" data-theme="dark" data-size="compact" data-callback="onAccTurnstileOk" data-expired-callback="onAccTurnstileExpired" data-error-callback="onAccTurnstileError"></div>
+            <div id="acc-turnstile-widget" class="cf-turnstile" data-sitekey="0x4AAAAAAEuP7UTtW1odDnHM" data-theme="dark" data-size="flexible" data-callback="onAccTurnstileOk" data-expired-callback="onAccTurnstileExpired" data-error-callback="onAccTurnstileError"></div>
         </div>
         <div class="modal-actions">
             <button type="button" class="modal-btn modal-btn-primary" id="acc-btn-enviar" onclick="enviarAccesoSimple()">Ingresar</button>
@@ -736,7 +743,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--font); font
              freno anti-bot ni límite de intentos — se podían probar
              contraseñas sin fin. Mismo site key que el resto del panel. -->
         <div style="display:flex;justify-content:center;margin:2px 0 12px">
-            <div id="login-of-turnstile-widget" class="cf-turnstile" data-sitekey="0x4AAAAAAEuP7UTtW1odDnHM" data-theme="dark" data-size="compact" data-callback="onLoginOfTurnstileOk" data-expired-callback="onLoginOfTurnstileExpired" data-error-callback="onLoginOfTurnstileError"></div>
+            <div id="login-of-turnstile-widget" class="cf-turnstile" data-sitekey="0x4AAAAAAEuP7UTtW1odDnHM" data-theme="dark" data-size="flexible" data-callback="onLoginOfTurnstileOk" data-expired-callback="onLoginOfTurnstileExpired" data-error-callback="onLoginOfTurnstileError"></div>
         </div>
         <div class="modal-actions">
             <button type="button" class="modal-btn modal-btn-primary" id="login-of-btn" onclick="enviarLoginOficial()">Iniciar sesión</button>
