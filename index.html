@@ -2114,6 +2114,7 @@ let ESTADOS_PAGADOS = {};
 let ESTADOS_ELIMINADOS = {};   // pedidoId -> true, si se eliminó/no se aprobó en index(1).html
 let SOCIEDADES_POR_PEDIDO_ID = {}; // 🆕 pedidoId -> datos de la sociedad (ver loadData())
 let SOCIEDAD_POR_CODIGO_MIEMBRO = {}; // 🆕 codigoVendedor -> sociedad "en formación" a la que pertenece (ver loadData())
+let OBJETIVO_POR_SOCIEDAD_ID = {}; // 🆕 sociedadId -> progreso del objetivo (GET /objetivo del Worker de sociedades, ver loadData())
 let _autoRefreshPedidosTimer = null; // 🔧 NUEVO: ver loadData() — refresco automático cada 20min
 let CLIENTES_TODOS = [];   // clientes de TODOS los revendedores (workerwebcliente /clientes)
 let REVENDEDORES_TODOS = []; // 🔧 NUEVO: TODOS los revendedores registrados (usuarios), tengan pedidos o no
@@ -2941,6 +2942,20 @@ async function loadData() {
                 if (m && m.codigo) SOCIEDAD_POR_CODIGO_MIEMBRO[m.codigo] = s;
             });
         });
+    }
+    // 🆕 Progreso del objetivo de cada sociedad "en formación" (barra de
+    // progreso + dinero total que se muestra al abrir su cinta en "Estados
+    // de pedidos") — se pide una sola vez por sociedad al Worker de
+    // sociedades (GET /objetivo, ya existe y ya calcula todo esto; no
+    // requiere ningún cambio de backend). Si una pedida falla, esa sociedad
+    // simplemente no muestra la barra — no bloquea el resto de loadData().
+    OBJETIVO_POR_SOCIEDAD_ID = {};
+    if (sociedadesRes && sociedadesRes.ok && Array.isArray(sociedadesRes.sociedadesEnProceso) && sociedadesRes.sociedadesEnProceso.length) {
+        const idsUnicos = [...new Set(sociedadesRes.sociedadesEnProceso.map(s => s.sociedadId).filter(Boolean))];
+        await Promise.all(idsUnicos.map(async id => {
+            const r = await fetchJson(WORKER_SOCIEDADES + '/objetivo?sociedadId=' + encodeURIComponent(id)).catch(() => null);
+            if (r && r.ok) OBJETIVO_POR_SOCIEDAD_ID[id] = r;
+        }));
     }
     CLIENTES_TODOS      = (clientesRes && clientesRes.ok && Array.isArray(clientesRes.clientes)) ? clientesRes.clientes : [];
     REVENDEDORES_TODOS  = (revendedoresRes && revendedoresRes.ok && Array.isArray(revendedoresRes.revendedores)) ? revendedoresRes.revendedores : [];
@@ -3900,9 +3915,20 @@ function renderRevendedoresAnidados(gsDelEstado, estado, contenidoFn, footerFn, 
     // Cinta de un solo revendedor (markup sin cambios respecto de antes —
     // se separó en función aparte para poder reusarla también adentro de
     // la cinta "SOCIEDAD", ver más abajo).
-    function cintaRevendedor(codigo, gs) {
+    function cintaRevendedor(codigo, gs, sufijoId) {
         const nombre = vendorLabel(codigo);
-        const vId = `${idPrefix}rv-${estado}-${codigo}`.replace(/[^a-zA-Z0-9-]/g, '_');
+        // 🔧 FIX: un mismo codigoVendedor puede ser integrante (y/o creador)
+        // de MÁS DE UNA sociedad a la vez — en ese caso su cinta se arma una
+        // vez por cada sociedad en la que aparece (ver más abajo), y sin
+        // "sufijoId" las dos copias terminaban con el MISMO id de DOM.
+        // document.getElementById() siempre devuelve la PRIMERA coincidencia,
+        // así que al tocar la segunda copia (la visible) en realidad se
+        // abría/cerraba la primera (oculta, dentro de la otra sociedad
+        // colapsada) — por eso esa cinta "no abría". Acá se agrega un
+        // sufijo (el id de la sociedad) solo cuando la cinta se arma DENTRO
+        // de una cinta "SOCIEDAD", para que cada copia tenga su propio id
+        // único sin cambiar en nada la cinta suelta de siempre.
+        const vId = `${idPrefix}rv-${estado}-${codigo}${sufijoId ? '-' + sufijoId : ''}`.replace(/[^a-zA-Z0-9-]/g, '_');
         const totalU = gs.reduce((s,g) => s + (g.items||[]).reduce((a,i)=>a+(Number(i.cantidad)||1),0), 0);
         return `<div class="ribbon" id="${vId}" style="margin-bottom:8px">
             <div class="ribbon-head" onclick="toggleRibbonEl('${vId}')">
@@ -3916,7 +3942,7 @@ function renderRevendedoresAnidados(gsDelEstado, estado, contenidoFn, footerFn, 
                 </div>
             </div>
             <div class="ribbon-body"><div class="ribbon-inner">
-                ${renderCategoriasAnidadas(gs, estado, codigo, contenidoFn, footerFn, idPrefix)}
+                ${renderCategoriasAnidadas(gs, estado, codigo, contenidoFn, footerFn, idPrefix, sufijoId)}
             </div></div>
         </div>`;
     }
@@ -3942,16 +3968,69 @@ function renderRevendedoresAnidados(gsDelEstado, estado, contenidoFn, footerFn, 
         }
         if (sociedadesYaRenderizadas.has(soc.sociedadId)) return; // ya se incluyó junto con el primer integrante
         sociedadesYaRenderizadas.add(soc.sociedadId);
-        const codigosDeEstaSociedad = (soc.miembros || []).map(m => m.codigo).filter(c => porVendedor[c]);
-        const cintasIntegrantes = codigosDeEstaSociedad.map(c => cintaRevendedor(c, porVendedor[c])).join('');
-        const totalPed = codigosDeEstaSociedad.reduce((s,c) => s + porVendedor[c].length, 0);
+        const socCategoria = soc.categoria || 'multishop';
+        // 🔧 FIX: antes se le pasaba a cada integrante TODO porVendedor[c]
+        // (sus pedidos de CUALQUIER categoría/sociedad), sin filtrar por la
+        // categoría de ESTA sociedad puntual. Como un mismo revendedor puede
+        // integrar más de una sociedad (cada una en su propia categoría), eso
+        // mezclaba pedidos de una sociedad adentro de otra (se veían
+        // "repetidos" en la sociedad equivocada) y además dejaba ambiguo a
+        // cuál cinta pertenecía cada pedido — eso era lo que impedía abrir
+        // correctamente la cinta de un integrante que está en más de una
+        // sociedad. Ahora cada integrante se filtra a SOLO sus pedidos de la
+        // categoría de esta sociedad, y si no tiene ninguno ahí, no se lista.
+        const gsPorMiembroFiltrado = {};
+        (soc.miembros || []).forEach(m => {
+            const c = m.codigo;
+            if (!c || !porVendedor[c]) return;
+            const gsCat = porVendedor[c].filter(g => (g.categoria || 'multishop') === socCategoria);
+            if (gsCat.length) gsPorMiembroFiltrado[c] = gsCat;
+        });
+        const codigosDeEstaSociedad = Object.keys(gsPorMiembroFiltrado);
+        if (!codigosDeEstaSociedad.length) return; // nadie tiene pedidos en la categoría de esta sociedad
+        // 🔧 FIX: se pasa soc.sociedadId como sufijo para que, si este mismo
+        // codigoVendedor es integrante de MÁS DE UNA sociedad (p. ej. el
+        // creador, que suele figurar como integrante de su propia sociedad
+        // en cada una que arma), su cinta tenga un id de DOM distinto en
+        // cada sociedad donde aparece — sin esto, "toggleRibbonEl" siempre
+        // actuaba sobre la PRIMERA copia en el DOM (la de la sociedad que
+        // se arma primero), por lo que la cinta visible en la otra sociedad
+        // parecía no abrir nunca.
+        const cintasIntegrantes = codigosDeEstaSociedad.map(c => cintaRevendedor(c, gsPorMiembroFiltrado[c], soc.sociedadId)).join('');
+        const totalPed = codigosDeEstaSociedad.reduce((s,c) => s + gsPorMiembroFiltrado[c].length, 0);
         const socId = `${idPrefix}soc-${estado}-${soc.sociedadId}`.replace(/[^a-zA-Z0-9-]/g, '_');
+        // 🆕 Etiqueta compacta con la categoría en la que se creó la sociedad,
+        // al lado del badge "SOCIEDAD" (texto chico y discreto, sin otro badge).
+        const socCatLabel = CAT_LABELS[socCategoria] || socCategoria;
+        // 🆕 Barra de progreso del objetivo (si ya se cargó desde el Worker
+        // de sociedades en loadData(), ver OBJETIVO_POR_SOCIEDAD_ID) + dinero
+        // total mayorista acumulado. Si todavía no cargó o falló, no se
+        // muestra nada acá — no rompe el resto de la cinta.
+        const obj = OBJETIVO_POR_SOCIEDAD_ID[soc.sociedadId];
+        let objetivoHtml = '';
+        if (obj && obj.objetivo > 0) {
+            const pct = Math.max(0, Math.min(100, Number(obj.porcentaje) || 0));
+            const metaTxt = obj.tipo === 'unidades'
+                ? `${obj.valorActual} / ${obj.objetivo} unid.`
+                : `${money(obj.valorActual)} / ${money(obj.objetivo)}`;
+            const totalMoneyTxt = money((obj.porMiembro || []).reduce((s,m) => s + (Number(m.totalMayorista)||0), 0));
+            objetivoHtml = `<div style="margin-bottom:12px;padding:10px 12px;background:var(--surface2);border-radius:10px">
+                <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--text-light);margin-bottom:6px;flex-wrap:wrap;gap:6px">
+                    <span>Objetivo: <strong style="color:var(--text)">${metaTxt}</strong> (${pct}%)</span>
+                    <span>Total mayorista: <strong style="color:var(--blue)">${totalMoneyTxt}</strong></span>
+                </div>
+                <div style="height:6px;border-radius:999px;background:var(--border);overflow:hidden">
+                    <div style="height:100%;width:${pct}%;background:var(--blue);border-radius:999px"></div>
+                </div>
+            </div>`;
+        }
         htmlPartes.push(`<div class="ribbon" id="${socId}" style="margin-bottom:8px;border-color:var(--blue)">
             <div class="ribbon-head" onclick="toggleRibbonEl('${socId}')">
                 <div class="ribbon-main">
                     <div class="vendor-avatar" style="width:28px;height:28px;font-size:11px;margin:0;background:var(--blue);color:#fff">${initials(soc.creadorNombre || '')}</div>
                     <span class="r-name">${esc(soc.creadorNombre || 'Sociedad')}</span>
                     <span style="background:var(--blue);color:#fff;font-size:10px;font-weight:800;padding:2px 8px;border-radius:20px;line-height:1.5;letter-spacing:.03em;margin-left:6px">SOCIEDAD</span>
+                    <span style="font-size:10px;color:var(--text-light);font-weight:600;margin-left:6px">${esc(socCatLabel)}</span>
                 </div>
                 <div class="ribbon-meta">
                     <span class="r-code">${codigosDeEstaSociedad.length} integrante${codigosDeEstaSociedad.length === 1 ? '' : 's'} · ${totalPed} ped.</span>
@@ -3959,6 +4038,7 @@ function renderRevendedoresAnidados(gsDelEstado, estado, contenidoFn, footerFn, 
                 </div>
             </div>
             <div class="ribbon-body"><div class="ribbon-inner">
+                ${objetivoHtml}
                 ${cintasIntegrantes}
             </div></div>
         </div>`);
@@ -3968,7 +4048,7 @@ function renderRevendedoresAnidados(gsDelEstado, estado, contenidoFn, footerFn, 
 
 // Sub-sub-cintas por Categoría dentro de un revendedor.
 // (ver nota de renderRevendedoresAnidados sobre contenidoFn/footerFn/idPrefix)
-function renderCategoriasAnidadas(gs, estado, codigo, contenidoFn, footerFn, idPrefix) {
+function renderCategoriasAnidadas(gs, estado, codigo, contenidoFn, footerFn, idPrefix, sufijoId) {
     contenidoFn = contenidoFn || panelGestionContenido;
     footerFn = footerFn || renderFacturaGrupoFooter;
     idPrefix = idPrefix || '';
@@ -3980,7 +4060,11 @@ function renderCategoriasAnidadas(gs, estado, codigo, contenidoFn, footerFn, idP
     });
 
     return Object.entries(porCategoria).map(([cat, gsCat]) => {
-        const catId = `${idPrefix}catv-${estado}-${codigo}-${cat}`.replace(/[^a-zA-Z0-9-]/g, '_');
+        // 🔧 FIX: mismo motivo que el sufijo de cintaRevendedor — si el
+        // mismo codigoVendedor/categoría se repite dentro de dos sociedades
+        // distintas, sin sufijo las sub-cintas de categoría también
+        // quedaban con id duplicado.
+        const catId = `${idPrefix}catv-${estado}-${codigo}-${cat}${sufijoId ? '-' + sufijoId : ''}`.replace(/[^a-zA-Z0-9-]/g, '_');
         const totalUnidCat = gsCat.reduce((s,g) => s + (g.items||[]).reduce((a,i)=>a+(Number(i.cantidad)||1),0), 0);
         const totalMayoristaCat = gsCat.reduce((s,g) => s + (Number(g.costoTotal) || totalMayoristaPedido(g)), 0);
         return `<div class="ribbon" id="${catId}" style="margin-bottom:8px">
