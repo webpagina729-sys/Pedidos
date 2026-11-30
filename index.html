@@ -1334,6 +1334,24 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
     </div>
 </div>
 
+<!-- 🆕 "Aumentar precios %" — sube (o baja) el costo real en restoprecios.js
+     y, a partir de ESE costo ya actualizado, el precio de revendedores en
+     preciosmayoristasrevendedores.js, para la categoría de Stock elegida
+     (ver abrirAumentarPrecios/confirmarAumentarPrecios). -->
+<div class="modal-overlay" id="aumentarPreciosModal">
+    <div class="modal-box" style="max-width:420px;text-align:left">
+        <h3 style="display:flex;align-items:center;gap:8px"><span>Aumentar precios %</span><button type="button" class="cp-cerrar" onclick="cerrarAumentarPrecios()">Cerrar</button></h3>
+        <p class="section-sub" style="margin:0 0 10px">Se aplica a <strong id="aumentarPreciosCat"></strong>: primero al costo real (worker restoprecios) y, a partir de ese costo ya actualizado, al precio que pagan los revendedores — nunca al revés.</p>
+        <label style="display:block;font-size:12.5px;margin:6px 0 4px">Porcentaje de aumento (ej: 5). Podés poner uno negativo para corregir.</label>
+        <input type="number" id="aumentarPreciosPorcentaje" class="rvndr-search" placeholder="5" step="0.01">
+        <div id="aumentarPreciosResultado" style="margin-top:10px"></div>
+        <div class="modal-actions cp-acciones">
+            <button class="modal-cancel" onclick="cerrarAumentarPrecios()">Cancelar</button>
+            <button class="modal-confirm-btn" id="aumentarPreciosConfirmar" onclick="confirmarAumentarPrecios()">Aplicar aumento</button>
+        </div>
+    </div>
+</div>
+
 <!-- 🆕 "🔗 Conectar imagen" — para productos del catálogo base cuyo nombre
      de archivo no se parece en nada al nombre del producto y la búsqueda
      automática (ver preciosmayoristasrevendedores.js) nunca los va a
@@ -1374,6 +1392,16 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
             <div id="catExtraLista" style="display:none;margin-bottom:12px"></div>
             <label style="display:block;font-size:12.5px;margin:6px 0 4px">Nombre de Categoría</label>
             <input id="catNombre" class="rvndr-search" style="margin-bottom:6px" placeholder="Ej: Mascotas" autocomplete="off"/>
+            <!-- 🆕 Fase 3.1: "Agregar Categoría" ahora también sirve para
+                 crear una SUBcategoría anidada dentro de otra ya existente
+                 (ej. "Hombres" dentro de "Conjuntos/Lencería") — mismo
+                 formulario, mismo flujo de siempre (repositorio, carrusel,
+                 productos), con este selector opcional de más. Sin elegir
+                 nada acá se crea exactamente igual que siempre (categoría
+                 de nivel superior). Reutilizable para cualquier categoría a
+                 futuro, no solo Lencería. -->
+            <label style="display:block;font-size:12.5px;margin:6px 0 4px">¿Es subcategoría de otra? (opcional)</label>
+            <select id="catPadre" class="rvndr-search" style="margin-bottom:6px"></select>
             <label style="display:block;font-size:12.5px;margin:6px 0 4px">Descripción</label>
             <input id="catDescripcion" class="rvndr-search" style="margin-bottom:6px" placeholder="Ej: Accesorios y alimento para mascotas, reventa" autocomplete="off"/>
             <label style="display:block;font-size:12.5px;margin:6px 0 4px">Objetivo</label>
@@ -7973,6 +8001,27 @@ const STOCK_CAT_SUBCATS = {
     // (idéntico al mismo mapeo en workerproveedores_worker.js).
     multishop: ['perfumes', 'belleza_maquillaje', 'bazar_bazar', 'bazar_melamina', 'jugueteria_juguetes', 'jugueteria_peluches', 'libreria', 'electronicos'],
 };
+// 🆕 ids de las categorías FIJAS/clásicas (no las creadas con "Agregar
+// Categoría"). Se captura ACÁ, antes de que loadData() sume categorías
+// extra a STOCK_CAT_LABELS (ver más abajo), para saber a cuáles les
+// corresponde el endpoint nuevo /api/categorias/renombrar-fija en vez de
+// /api/categorias/editar (ver renombrarCategoriaStockActual/guardarRenombreCategoriaStockActual).
+const STOCK_CAT_FIJAS_IDS = Object.keys(STOCK_CAT_LABELS);
+// 🆕 "Aumentar precios %": mapea cada subcategoría real del catálogo
+// (preciosmayoristasrevendedores) a su categoría equivalente en el Worker
+// restoprecios.js — mismo mapeo nombre a nombre que ya usa el alta de
+// productos nuevos (ver "_CAT_RESTO" más abajo, en el flujo de "Cargar
+// productos"), repetido acá porque esa constante es local a esa función.
+// "multishop" queda afuera a propósito: agrupa 8 subcategorías de
+// categorías YA existentes por separado, así que "aumentarla" de una
+// aumentaría sin querer todas esas categorías juntas.
+const CAT_RESTO_MAP = {
+    calzados: 'CALZADOS', perfumes: 'PERFUMERIA', belleza_perfume: 'PERFUMERIA',
+    belleza_maquillaje: 'MAQUILLAJE', bazar_bazar: 'BAZAR', bazar_melamina: 'VAJILLA_MELAMINA',
+    jugueteria_juguetes: 'JUGUETERIA', jugueteria_peluches: 'PELUCHES', libreria: 'LIBRERIA',
+    lenceria: 'LENCERIA', suplementos: 'SUPLEMENTOS', electronicos: 'ELECTRONICOS',
+    indumentaria: 'INDUMENTARIA',
+};
 let STOCK_GLOBAL_DATA = {};
 // 🆕 TAREA 59 — Aviso admin acumulado de cambios de stock por proveedor
 // (ver _computarAvisoStockAdmin más abajo, junto a renderStockView).
@@ -8004,6 +8053,120 @@ let _cpPendiente = null;
 // Las dos listas de perfumes (Perfumería y Belleza → perfumes) comparten un único catálogo central.
 function _claveCatalogoCentral(subcat) { return subcat === 'belleza_perfume' ? 'perfumes' : subcat; }
 let stockShown = 20;
+
+// 🆕 Arma el <select> de categorías de Stock + el lápiz para renombrar la
+// actual, en una función separada para poder repintar SOLO esta parte
+// (ver renombrarCategoriaStockActual/guardarRenombreCategoriaStockActual)
+// sin tener que volver a dibujar toda la vista de Stock.
+function _stockCatSelectHtml() {
+    return `<select id="stock-cat-select" class="rvndr-search" style="max-width:260px;margin-bottom:0" onchange="stockCatActual=this.value;stockShown=20;renderStockPausaBar();renderStockLista()">
+            ${Object.entries(STOCK_CAT_LABELS).map(([k,l]) => `<option value="${k}" ${k===stockCatActual?'selected':''}>${esc(l)}</option>`).join('')}
+        </select>
+        <button type="button" class="btn-act" title="Renombrar categoría" style="width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0" onclick="renombrarCategoriaStockActual()">${_ICO_LAPIZ}</button>`;
+}
+function _renderStockCatSelectWrap() {
+    const wrap = document.getElementById('stock-cat-select-wrap');
+    if (wrap) wrap.innerHTML = _stockCatSelectHtml();
+}
+// 🆕 Lápiz junto al selector de Stock: funciona tanto para categorías
+// FIJAS/clásicas (calzados, perfumes, etc. — vía el endpoint nuevo
+// /api/categorias/renombrar-fija) como para categorías creadas con
+// "Agregar Categoría" (vía /api/categorias/editar, el mismo endpoint que ya
+// usa guardarNombreCategoriaExtra), con la misma UI. Nunca toca el id, el
+// catálogo de productos ni el repositorio de imágenes de la categoría —
+// solo el nombre que se muestra.
+function renombrarCategoriaStockActual() {
+    const id = stockCatActual;
+    const wrap = document.getElementById('stock-cat-select-wrap');
+    if (!wrap) return;
+    const nombreActual = STOCK_CAT_LABELS[id] || id;
+    wrap.innerHTML = `<input type="text" id="stock-cat-rename-input" class="rvndr-search" value="${esc(nombreActual)}" maxlength="80" style="margin-bottom:0;max-width:220px">
+        <button type="button" class="btn-act" title="Guardar" style="flex-shrink:0;width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;color:#16a34a" onclick="guardarRenombreCategoriaStockActual()">✓</button>
+        <button type="button" class="btn-act" title="Cancelar" style="flex-shrink:0;width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;color:#ef4444" onclick="_renderStockCatSelectWrap()">✕</button>`;
+    const input = document.getElementById('stock-cat-rename-input');
+    if (input) { input.focus(); input.select(); }
+}
+async function guardarRenombreCategoriaStockActual() {
+    const id = stockCatActual;
+    const input = document.getElementById('stock-cat-rename-input');
+    const nombre = input ? input.value.trim() : '';
+    if (!nombre) { toast('Poné un nombre para la categoría', 'err'); return; }
+    const esFija = STOCK_CAT_FIJAS_IDS.includes(id);
+    const ruta = esFija ? '/api/categorias/renombrar-fija' : '/api/categorias/editar';
+    const res = await fetchJson(WORKER_PRECIOS + ruta, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
+        body: JSON.stringify({ id, nombre })
+    });
+    if (!res || !res.ok) { toast('No se pudo renombrar la categoría' + (res && res.error ? ': ' + res.error : ''), 'err'); return; }
+    STOCK_CAT_LABELS[id] = nombre;
+    if (window._catExtraDatos && window._catExtraDatos[id]) window._catExtraDatos[id].nombre = nombre;
+    _renderStockCatSelectWrap();
+    toast('Categoría renombrada a "' + nombre + '"', true);
+}
+
+// 🆕 "Aumentar precios %": primero sube el costo real en restoprecios.js
+// (categoría por categoría, según CAT_RESTO_MAP) y, a partir de ESE costo
+// nuevo, recalcula el precio que pagan los revendedores en
+// preciosmayoristasrevendedores.js (nunca al revés, y nunca a partir del %
+// tipeado directamente si hay una coincidencia real en restoprecios).
+function abrirAumentarPrecios() {
+    if (stockCatActual === 'multishop') {
+        toast('"Multishop" junta varias categorías reales — aumentá cada una por separado desde su propio selector', 'err');
+        return;
+    }
+    document.getElementById('aumentarPreciosCat').textContent = STOCK_CAT_LABELS[stockCatActual] || stockCatActual;
+    document.getElementById('aumentarPreciosPorcentaje').value = '';
+    document.getElementById('aumentarPreciosResultado').innerHTML = '';
+    document.getElementById('aumentarPreciosModal').classList.add('show');
+}
+function cerrarAumentarPrecios() {
+    document.getElementById('aumentarPreciosModal').classList.remove('show');
+}
+async function confirmarAumentarPrecios() {
+    const porcentaje = Number(document.getElementById('aumentarPreciosPorcentaje').value);
+    const resultBox = document.getElementById('aumentarPreciosResultado');
+    if (!Number.isFinite(porcentaje) || porcentaje === 0) { toast('Poné un porcentaje válido (puede ser negativo para corregir)', 'err'); return; }
+    const catStock = stockCatActual;
+    const etiqueta = STOCK_CAT_LABELS[catStock] || catStock;
+    if (!(await confirmarModal('Se va a aplicar un ' + porcentaje + '% a "' + etiqueta + '": primero al costo real (worker restoprecios) y, a partir de ese costo ya actualizado, al precio que pagan los revendedores.', { titulo: '¿Aplicar el aumento?', textoConfirmar: 'Aplicar', danger: false, icono: '💲' }))) return;
+    const subcats = STOCK_CAT_SUBCATS[catStock] || [catStock];
+    const btn = document.getElementById('aumentarPreciosConfirmar');
+    btn.disabled = true;
+    let huboError = false;
+    const resumen = [];
+    for (const sub of subcats) {
+        const catResto = CAT_RESTO_MAP[sub];
+        let mapaResto = {};
+        if (catResto) {
+            const resResto = await fetchJson(RESTOPRECIOS_WORKER + 'api/restoprecio/aumentar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
+                body: JSON.stringify({ categoria: catResto, porcentaje })
+            }).catch(() => null);
+            if (resResto && resResto.ok) {
+                (resResto.detalle || []).forEach(d => { mapaResto[String(d.nombre).trim().toUpperCase()] = { antes: d.antes, despues: d.despues }; });
+            } else if (resResto && resResto.error && resResto.error !== 'No hay productos en esa categoría') {
+                huboError = true;
+            }
+        }
+        const resCat = await fetchJson(WORKER_PRECIOS + '/api/catalogo/aumentar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
+            body: JSON.stringify({ categoria: sub, porcentaje, mapaResto })
+        }).catch(() => null);
+        if (resCat && resCat.ok) {
+            resumen.push((SUBCAT_LABELS[sub] || sub) + ': ' + resCat.actualizados + ' producto(s) actualizado(s)');
+        } else {
+            huboError = true;
+            resumen.push((SUBCAT_LABELS[sub] || sub) + ': error' + (resCat && resCat.error ? ' (' + resCat.error + ')' : ''));
+        }
+    }
+    btn.disabled = false;
+    resultBox.innerHTML = resumen.map(s => `<div style="font-size:12px;color:var(--text2)">${esc(s)}</div>`).join('');
+    if (huboError) { toast('Se aplicó, pero con algún error — revisá el detalle', 'err'); }
+    else { toast('Aumento del ' + porcentaje + '% aplicado', true); renderStockLista(); }
+}
 
 async function renderStockView() {
     const el = document.getElementById('stock-content');
@@ -8046,6 +8209,14 @@ async function renderStockView() {
         if (!STOCK_CAT_LABELS[c.id]) STOCK_CAT_LABELS[c.id] = c.nombre;
         if (!STOCK_CAT_SUBCATS[c.id]) STOCK_CAT_SUBCATS[c.id] = [c.id];
     });
+    // 🆕 Nombres de reemplazo guardados para categorías FIJAS/clásicas (ver
+    // renombrarCategoriaStockActual) — se aplican sobre STOCK_CAT_LABELS en
+    // cada carga del panel, igual que ya hace el bloque de arriba con las
+    // categorías extra.
+    const _nombresFijos = (resCategoriasExtra && resCategoriasExtra.ok && resCategoriasExtra.nombresFijos && typeof resCategoriasExtra.nombresFijos === 'object') ? resCategoriasExtra.nombresFijos : {};
+    Object.keys(_nombresFijos).forEach(id => {
+        if (STOCK_CAT_FIJAS_IDS.includes(id)) STOCK_CAT_LABELS[id] = _nombresFijos[id];
+    });
     AVISO_STOCK_ADMIN_CAMBIOS_DATA = (resCambiosStockAdmin && resCambiosStockAdmin.ok && resCambiosStockAdmin.cambios && typeof resCambiosStockAdmin.cambios === 'object') ? resCambiosStockAdmin.cambios : {};
     AVISO_STOCK_ADMIN_VISTO_DATA = (resAvisoVisto && resAvisoVisto.ok && resAvisoVisto.visto) || {};
     CATALOGOS_CENTRALES = (resCatalogo && resCatalogo.ok && resCatalogo.catalogos) || {};
@@ -8069,10 +8240,9 @@ async function renderStockView() {
     let html = `<h2 class="section-title"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>Stock global de la plataforma</h2>
         <p class="section-sub">Lo que se quita acá desaparece del catálogo de TODOS los revendedores, en index.html y mas-categorias.html. Es independiente del stock individual que cada revendedor gestiona para su propia tienda.</p>
         ${_renderAvisoStockAdminHTML()}
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
-            <select id="stock-cat-select" class="rvndr-search" style="max-width:260px;margin-bottom:0" onchange="stockCatActual=this.value;stockShown=20;renderStockPausaBar();renderStockLista()">
-                ${Object.entries(STOCK_CAT_LABELS).map(([k,l]) => `<option value="${k}" ${k===stockCatActual?'selected':''}>${l}</option>`).join('')}
-            </select>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;align-items:center">
+            <span id="stock-cat-select-wrap" style="display:flex;gap:6px;align-items:center">${_stockCatSelectHtml()}</span>
+            <button type="button" class="btn-head" style="flex-shrink:0" onclick="abrirAumentarPrecios()">Aumentar precios %</button>
             <input id="stock-search-input" class="rvndr-search" style="flex:1;min-width:200px;margin-bottom:0" placeholder="Buscar producto por nombre..." autocomplete="off"/>
         </div>
         <!-- 🆕 Pegar lista de nombres de productos ya cargados: los busca
@@ -8654,9 +8824,22 @@ function cerrarCargarProductos() {
 // ═══════════════════════════════════════════════════════════════
 let _catNueva = null;
 
+// 🆕 Fase 3.1: opciones del selector "¿Es subcategoría de otra?" — todas
+// las categorías de nivel superior ya existentes (clásicas + extra),
+// menos "multishop" (es una vista agregada de otras categorías, no una
+// categoría real para anidar algo adentro).
+function _llenarSelectCatPadre() {
+    const sel = document.getElementById('catPadre');
+    if (!sel) return;
+    sel.innerHTML = '<option value="">— Ninguna (categoría de nivel superior) —</option>' +
+        Object.entries(STOCK_CAT_LABELS).filter(([k]) => k !== 'multishop')
+            .map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join('');
+}
+
 function abrirAgregarCategoria() {
     _catNueva = null;
     document.getElementById('catNombre').value = '';
+    _llenarSelectCatPadre();
     document.getElementById('catDescripcion').value = '';
     document.getElementById('catObjetivoValor').value = '';
     document.querySelector('input[name="catObjetivoTipo"][value="monto"]').checked = true;
@@ -8784,7 +8967,7 @@ function _filaCategoriaExtraHTML(c) {
     return `<div class="cp-linea" id="cat-extra-fila-${esc(c.id)}" style="display:flex;align-items:center;gap:8px;justify-content:space-between">
         <div style="min-width:0;overflow:hidden">
             <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.nombre)}</div>
-            <div style="font-size:11px;color:var(--text3)">${c.perfil === 2 ? 'Más categorías' : 'Inicio'}</div>
+            <div style="font-size:11px;color:var(--text3)">${c.perfil === 2 ? 'Más categorías' : 'Inicio'}${c.categoriaPadre ? ' · Subcategoría de ' + esc(STOCK_CAT_LABELS[c.categoriaPadre] || c.categoriaPadre) : ''}</div>
         </div>
         <div style="display:flex;gap:6px;flex-shrink:0">
             <button type="button" class="btn-act" title="Renombrar categoría" style="width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center" onclick="renombrarCategoriaExtra('${esc(c.id)}')">${_ICO_LAPIZ}</button>
@@ -8916,11 +9099,13 @@ async function catElegirPerfil(perfil) {
     const objetivo = objetivoValor ? (objetivoTipo === 'unidades' ? `${objetivoValor} productos` : objetivoValor) : '';
     const repo = document.getElementById('catRepo').value.trim();
     const carrusel = document.getElementById('catCarrusel').value.split(/[\n,]+/).map(s => s.trim()).filter(Boolean);
+    // 🆕 Fase 3.1: vacío = categoría de nivel superior (igual que siempre).
+    const categoriaPadre = (document.getElementById('catPadre')?.value || '').trim() || null;
 
     const resCrear = await fetchJson(WORKER_PRECIOS + '/api/categorias/crear', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
-        body: JSON.stringify({ id: nombre, nombre, descripcion, objetivo, perfil, carrusel })
+        body: JSON.stringify({ id: nombre, nombre, descripcion, objetivo, perfil, carrusel, categoriaPadre })
     });
     if (!resCrear || !resCrear.ok) {
         document.querySelectorAll('#catPerfilBox button').forEach(b => b.disabled = false);
