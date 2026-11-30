@@ -8330,6 +8330,57 @@ async function confirmarAumentarCostosLista() {
     else { toast(n + ' costo' + (n === 1 ? '' : 's') + ' real' + (n === 1 ? '' : 'es') + ' actualizado' + (n === 1 ? '' : 's'), true); renderStockLista(); }
 }
 
+// 🆕 Edita el costo real de UN producto individual (no una variante) desde
+// su propia fila en la lista de Stock. Mismo principio que la lista
+// masiva de arriba: primero se guarda el costo real nuevo en restoprecios
+// y, a partir de ESE costo, se recalcula el precio que paga el
+// revendedor — nunca al revés. Usa directamente la subcategoría real del
+// producto (p._subcat), así que funciona igual estando parado en
+// "Multishop" o en la categoría real.
+async function abrirEditarPrecioProducto(subcat, nombreProducto) {
+    const clave = _claveRestopreciosPorNombre(nombreProducto);
+    const antes = clave ? CATALOGO_PRECIOS_WORKER[clave] : null;
+    if (!clave || antes == null) {
+        toast('Este producto todavía no tiene costo real cargado en restoprecios — cargalo primero con "Pegar lista de nombres" en Aumentar precios %', 'err');
+        return;
+    }
+    const entrada = await pedirTextoModal(
+        'Se va a actualizar el costo real y, a partir de ese costo nuevo, el precio que paga el revendedor — nunca al revés.',
+        {
+            titulo: `Costo real de "${nombreProducto}"`,
+            valorInicial: String(Math.round(antes)),
+            placeholder: 'Ej: 12500',
+        }
+    );
+    if (entrada === null) return; // cancelado
+    const texto = entrada.trim();
+    if (!texto) { toast('Ingresá un precio', 'err'); return; }
+    const nuevo = Number(texto.replace(/\./g, '').replace(',', '.'));
+    if (!Number.isFinite(nuevo) || nuevo <= 0) { toast('Precio inválido', 'err'); return; }
+    if (nuevo === antes) { toast('Es el mismo costo que ya tenía', 'err'); return; }
+
+    const catResto = CAT_RESTO_MAP[subcat];
+    if (!catResto) { toast('Esta subcategoría no tiene categoría de restoprecios configurada', 'err'); return; }
+
+    const resResto = await fetchJson(RESTOPRECIOS_WORKER + 'api/restoprecio/agregar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
+        body: JSON.stringify({ productos: [{ categoria: catResto, nombre: clave, precio_mayorista: nuevo }] })
+    }).catch(() => null);
+    if (!resResto || !resResto.ok) { toast('No se pudo guardar el costo real' + (resResto && resResto.error ? ' (' + resResto.error + ')' : ''), 'err'); return; }
+
+    const resCat = await fetchJson(WORKER_PRECIOS + '/api/catalogo/aumentar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
+        body: JSON.stringify({ categoria: subcat, porcentaje: 0, mapaResto: { [clave]: { antes, despues: nuevo } } })
+    }).catch(() => null);
+    if (!resCat || !resCat.ok) { toast('Se guardó el costo real, pero no se pudo recalcular el precio del revendedor' + (resCat && resCat.error ? ' (' + resCat.error + ')' : ''), 'err'); return; }
+
+    CATALOGO_PRECIOS_WORKER[clave] = nuevo;
+    toast('Precio actualizado', true);
+    renderStockLista();
+}
+
 async function renderStockView() {
     const el = document.getElementById('stock-content');
     el.innerHTML = `<div class="loader"><div class="spin"></div><p>Cargando stock global...</p></div>`;
@@ -8684,6 +8735,7 @@ function _filaProductoHtml(p) {
         <button class="btn-act" title="Conectar imagen a mano (para cuando la búsqueda automática en los repositorios no la encuentra)" style="flex-shrink:0;width:30px;padding:0;display:inline-flex;align-items:center;justify-content:center" onclick="abrirConectarImagen(stockCatActual,'${esc(p.nombre).replace(/'/g,"\\'")}')">
             <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
         </button>
+        <button class="btn-act" title="Editar costo real / precio de este producto" style="flex-shrink:0;width:30px;padding:0;display:inline-flex;align-items:center;justify-content:center" onclick="abrirEditarPrecioProducto('${p._subcat}','${esc(p.nombre).replace(/'/g,"\\'")}')">${_ICO_EDITAR}</button>
         <button class="btn-act ${enStock ? 'btn-domicilio' : 'btn-del'}" style="flex-shrink:0" onclick="toggleStockGlobal('${p._subcat}',${p.id},${!enStock})">
             ${enStock ? '✓ En stock' : '✕ Sin stock'}
         </button>
