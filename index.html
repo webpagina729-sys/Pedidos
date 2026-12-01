@@ -8500,6 +8500,37 @@ async function renderStockView() {
     // Productos cargados desde este panel (viven solo en el Worker).
     const agregados = (resCatalogo && resCatalogo.ok && resCatalogo.agregados) || {};
     Object.keys(agregados).forEach(clave => _sumarProductosLocales(clave, agregados[clave]));
+    // 🔧 FIX: completar (nunca reemplazar) la caché local de nombres de
+    // productos. Hasta acá, CATALOGO_PRODUCTOS_GLOBAL solo se achicaba
+    // (arriba, sacando lo que ya no vive en el servidor) o sumaba lo
+    // cargado uno por uno con "Cargar producto" (agregado:true, ver
+    // _sumarProductosLocales). Un producto cargado con "Cargar catálogo
+    // inicial" (carga masiva) queda perfecto en el servidor con su nombre
+    // real, pero el panel nunca se enteraba de ESE nombre — quedaba con el
+    // ID "vivo" pero invisible en toda función que busca por nombre (pegar
+    // lista de costos/nombres, Stock global, etc.), porque "todas" nunca
+    // manda nombres salvo para los "agregados". Acá se pide el catálogo
+    // COMPLETO (con nombre) de cada categoría directo al Worker, con la
+    // misma clave de admin que este panel ya usa en todos lados, y se
+    // agrega cualquier producto que el servidor tenga y la caché local
+    // todavía no conozca por ID — nunca se toca ni se borra nada de lo que
+    // ya estaba cargado.
+    const _subcatsParaCompletarNombres = Object.keys(CATALOGO_PRODUCTOS_GLOBAL);
+    const _resCatalogosCompletos = await Promise.all(_subcatsParaCompletarNombres.map(sc =>
+        fetchJson(WORKER_PRECIOS + '/api/catalogo?categoria=' + encodeURIComponent(sc), { headers: { 'X-Panel-Admin-Key': PANEL_ADMIN_KEY } })
+    ));
+    _subcatsParaCompletarNombres.forEach((sc, i) => {
+        const r = _resCatalogosCompletos[i];
+        if (!r || !r.ok || !Array.isArray(r.items)) return;
+        const idsLocales = new Set(CATALOGO_PRODUCTOS_GLOBAL[sc].map(p => p.id));
+        r.items.forEach(it => {
+            const id = it && Number(it.id);
+            if (Number.isFinite(id) && typeof it.nombre === 'string' && it.nombre && !idsLocales.has(id)) {
+                CATALOGO_PRODUCTOS_GLOBAL[sc].push({ id, nombre: it.nombre });
+                idsLocales.add(id);
+            }
+        });
+    });
     STOCK_GLOBAL_DATA = (res && res.ok && res.stock) || {};
     VARIANTES_GLOBAL_DATA = (resVar && resVar.ok && resVar.variantes) || {};
     PRECIOS_VARIANTES_GLOBAL_DATA = (resPreciosVar && resPreciosVar.ok && resPreciosVar.precios) || {};
