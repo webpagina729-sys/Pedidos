@@ -4057,7 +4057,24 @@ function renderRevendedoresAnidados(gsDelEstado, estado, contenidoFn, footerFn, 
     const sociedadesYaRenderizadas = new Set();
     const htmlPartes = [];
     Object.keys(porVendedor).forEach(codigo => {
-        const soc = SOCIEDAD_POR_CODIGO_MIEMBRO[codigo];
+        // 🔧 FIX: "Pedidos de Stock" (idPrefix 'stk-') no tiene relación
+        // alguna con sociedades — son compras individuales que cada
+        // revendedor hace para sí mismo desde su propio carrito en
+        // stock.html. Pero esta función se reusa tal cual para "Pedidos
+        // nuevos" Y "Pedidos de Stock", y antes consultaba
+        // SOCIEDAD_POR_CODIGO_MIEMBRO para CUALQUIERA de los dos casos: si
+        // el código de un pedido de stock pertenecía a una sociedad (de
+        // "Pedidos nuevos", sin ninguna relación con ese pedido de stock),
+        // se intentaba agrupar bajo esa sociedad, filtrando por SU
+        // categoría — el pedido de stock (de otra categoría) no
+        // coincidía, no se encontraba nada que mostrar, y se descartaba en
+        // silencio sin renderizar nada. Por eso la cinta parecía "no
+        // abrir": sí se expandía, pero quedaba vacía. Ahora, para Pedidos
+        // de Stock, directamente nunca se consulta la lista de
+        // sociedades — cada pedido se muestra siempre como su propia
+        // cinta individual. "Pedidos nuevos" (idPrefix '') sigue
+        // exactamente igual que antes.
+        const soc = (idPrefix === 'stk-') ? null : SOCIEDAD_POR_CODIGO_MIEMBRO[codigo];
         if (!soc) {
             htmlPartes.push(cintaRevendedor(codigo, porVendedor[codigo]));
             return;
