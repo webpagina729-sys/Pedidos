@@ -8515,13 +8515,27 @@ async function renderStockView() {
     // agrega cualquier producto que el servidor tenga y la caché local
     // todavía no conozca por ID — nunca se toca ni se borra nada de lo que
     // ya estaba cargado.
-    const _subcatsParaCompletarNombres = Object.keys(CATALOGO_PRODUCTOS_GLOBAL);
+    // 🔧 FIX: se recorre Object.keys(CATALOGOS_CENTRALES) — las categorías
+    // que el SERVIDOR confirma que existen ahora mismo (misma respuesta
+    // "todas" de arriba) — en vez de Object.keys(CATALOGO_PRODUCTOS_GLOBAL)
+    // (lo que YA estaba guardado en este archivo). Con la lista vieja se
+    // colaba "belleza_perfume" (ya no es una categoría válida del lado del
+    // servidor → 400 "Categoría inválida") y se perdían las categorías
+    // creadas con "Agregar Categoría" en otra sesión, que nunca llegaban a
+    // existir como clave acá. CATALOGOS_CENTRALES es siempre la lista real
+    // del servidor, clásicas y nuevas por igual.
+    const _subcatsParaCompletarNombres = Object.keys(CATALOGOS_CENTRALES);
     const _resCatalogosCompletos = await Promise.all(_subcatsParaCompletarNombres.map(sc =>
         fetchJson(WORKER_PRECIOS + '/api/catalogo?categoria=' + encodeURIComponent(sc), { headers: { 'X-Panel-Admin-Key': PANEL_ADMIN_KEY } })
     ));
     _subcatsParaCompletarNombres.forEach((sc, i) => {
         const r = _resCatalogosCompletos[i];
         if (!r || !r.ok || !Array.isArray(r.items)) return;
+        // 🔧 FIX: si es una categoría que el servidor ya tiene pero que
+        // todavía no existía como clave local (categoría nueva, creada en
+        // otra sesión), se inicializa acá — antes el .push de abajo hubiera
+        // roto con "Cannot read properties of undefined".
+        if (!CATALOGO_PRODUCTOS_GLOBAL[sc]) CATALOGO_PRODUCTOS_GLOBAL[sc] = [];
         const idsLocales = new Set(CATALOGO_PRODUCTOS_GLOBAL[sc].map(p => p.id));
         r.items.forEach(it => {
             const id = it && Number(it.id);
