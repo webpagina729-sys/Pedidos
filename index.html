@@ -8297,6 +8297,28 @@ function _claveRestopreciosPorNombre(nombre) {
     return null;
 }
 
+// 🔧 FIX: mismo criterio de 3 niveles que _claveRestopreciosPorNombre
+// (exacto, luego "el nombre pegado está contenido en un nombre del
+// catálogo", luego "un nombre del catálogo está contenido en el nombre
+// pegado") pero para el PRIMER paso de procesarAumentarCostosLista —
+// hasta acá ese primer paso exigía coincidencia exacta contra
+// CATALOGO_PRODUCTOS_GLOBAL, y como es el filtro que corre antes que
+// nada, una mínima diferencia de redacción (un espacio, un carácter de
+// más) hacía fallar la línea entera sin llegar siquiera a intentar la
+// búsqueda inteligente que ya tenía el paso de restoprecios. Ahora los
+// dos pasos usan el mismo criterio tolerante, de punta a punta.
+function _productoPorNombreInteligente(porNombre, nombrePegado) {
+    const n = _normalizarNombreProducto(nombrePegado);
+    if (porNombre[n]) return porNombre[n];
+    const keys = Object.keys(porNombre);
+    if (!keys.length) return null;
+    const porContenido = keys.filter(k => n.includes(k) && k.length > 3).sort((a, b) => b.length - a.length);
+    if (porContenido.length) return porNombre[porContenido[0]];
+    const porContenido2 = keys.filter(k => k.includes(n) && n.length > 3).sort((a, b) => a.length - b.length);
+    if (porContenido2.length) return porNombre[porContenido2[0]];
+    return null;
+}
+
 function procesarAumentarCostosLista() {
     if (stockCatActual === 'multishop') {
         toast('"Multishop" junta varias categorías reales — hacé esto desde cada categoría real por separado', 'err');
@@ -8314,7 +8336,7 @@ function procesarAumentarCostosLista() {
     const items = lineas.map(linea => {
         const parsed = _parsearLineaNombrePrecio(linea);
         if (!parsed) return { linea, error: 'No se pudo leer el precio de esta línea' };
-        const p = porNombre[_normalizarNombreProducto(parsed.nombre)];
+        const p = _productoPorNombreInteligente(porNombre, parsed.nombre);
         if (!p) return { linea, nombre: parsed.nombre, error: 'No encontrado en "' + (STOCK_CAT_LABELS[stockCatActual] || stockCatActual) + '"' };
         const clave = _claveRestopreciosPorNombre(p.nombre);
         const antes = clave ? CATALOGO_PRECIOS_WORKER[clave] : null;
