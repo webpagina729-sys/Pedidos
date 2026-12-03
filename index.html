@@ -8268,10 +8268,15 @@ async function _cargarMargenesModal() {
             <button type="button" onclick="agregarRangoMargen('','','','margenRangos-${sc}')" style="background:none;border:1px dashed var(--border);border-radius:var(--radius);padding:6px 10px;font-size:11.5px;color:var(--text3);cursor:pointer;width:100%">+ Agregar rango</button>
         </div>
     `).join('');
+    // 🔧 FIX: "belleza_perfume" ya no es una categoría válida del lado del
+    // servidor (ver _claveCatalogoCentral más abajo) — se traduce a
+    // "perfumes" antes de mandarla, igual que ya se hace para el chequeo
+    // de "vivos", para no pegarle un 400 "Categoría inválida" al leer sus
+    // márgenes.
     const resultados = await Promise.all(subcats.map(sc => fetchJson(WORKER_PRECIOS + '/api/margenes/leer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
-        body: JSON.stringify({ categoria: sc })
+        body: JSON.stringify({ categoria: _claveCatalogoCentral(sc) })
     }).catch(() => null)));
     subcats.forEach((sc, i) => {
         const res = resultados[i];
@@ -8289,10 +8294,12 @@ async function guardarMargenesModal() {
     for (const sc of subcats) {
         const rangos = _leerRangosMargenDeContenedor('margenRangos-' + sc);
         if (!rangos.length) { huboError = true; continue; }
+        // 🔧 FIX: mismo caso que en _cargarMargenesModal — traducir
+        // "belleza_perfume" a "perfumes" para el servidor.
         const res = await fetchJson(WORKER_PRECIOS + '/api/margenes/guardar', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
-            body: JSON.stringify({ categoria: sc, rangos })
+            body: JSON.stringify({ categoria: _claveCatalogoCentral(sc), rangos })
         }).catch(() => null);
         if (!res || !res.ok) huboError = true;
     }
@@ -8338,10 +8345,12 @@ async function confirmarAumentarPrecios() {
     const resumen = [];
     for (const sub of subcats) {
         const rangos = _leerRangosMargenDeContenedor('margenRangos-' + sub);
+        // 🔧 FIX: mismo caso — "belleza_perfume" traducido a "perfumes"
+        // antes de mandarlo al servidor.
         const resCat = await fetchJson(WORKER_PRECIOS + '/api/catalogo/aumentar-por-margen', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
-            body: JSON.stringify({ categoria: sub, porcentaje, rangos: rangos.length ? rangos : undefined })
+            body: JSON.stringify({ categoria: _claveCatalogoCentral(sub), porcentaje, rangos: rangos.length ? rangos : undefined })
         }).catch(() => null);
         if (resCat && resCat.ok) {
             resumen.push((SUBCAT_LABELS[sub] || sub) + ': ' + resCat.actualizados + ' producto(s) actualizado(s)');
