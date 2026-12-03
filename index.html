@@ -8454,7 +8454,7 @@ function procesarAumentarCostosLista() {
         const parsed = _parsearLineaNombrePrecio(linea);
         if (!parsed) return { linea, error: 'No se pudo leer el precio de esta línea' };
         const p = _productoPorNombreInteligente(porNombre, parsed.nombre);
-        if (!p) return { linea, nombre: parsed.nombre, error: 'No encontrado en "' + (STOCK_CAT_LABELS[stockCatActual] || stockCatActual) + '"' };
+        if (!p) return { linea, nombre: parsed.nombre, error: 'No encontrado en "' + (STOCK_CAT_LABELS[stockCatActual] || stockCatActual) + '" (puede ser un producto dado de baja, o el nombre no coincide exactamente)' };
         const clave = _claveRestopreciosPorNombre(p.nombre);
         const antes = clave ? CATALOGO_PRECIOS_WORKER[clave] : null;
         if (!clave || antes == null) return { linea, nombre: parsed.nombre, error: 'Sin costo real cargado todavía en restoprecios' };
