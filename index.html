@@ -489,11 +489,25 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
 .rank-val { text-align:right; font-size:14px; font-weight:800; color:var(--green); flex-shrink:0; }
 .rank-val span { display:block; font-size:10px; font-weight:600; color:var(--text3); }
 .rank-gift { flex-shrink:0; }
+/* 🆕 NUEVO: exclusivas de la lista de "Información de Clientes" — NO
+   tocan .rank-row/.rank-body/.rank-val (compartidas por otras listas del
+   panel, como rankings de revendedores y estadísticas). Hace la cinta
+   más baja (menos padding) y deja la etiqueta Pendiente/Aprobado chica
+   en una esquina en vez de ocupar su propia línea. */
+.rvcli-row { position:relative; padding:8px 14px; }
+.rvcli-corner-tag { position:absolute; top:6px; right:10px; font-size:9px; font-weight:700; padding:1px 6px; border-radius:20px; white-space:nowrap; }
 
 /* ── RVNDR FLOATING MODAL ── */
 .rvndr-overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); backdrop-filter: blur(3px); z-index:500; display:none; align-items:center; justify-content:center; padding:16px; }
 .rvndr-overlay.show { display:flex; }
-.rvndr-box { background:var(--surface); border:1px solid var(--border2); border-radius:16px; width:100%; max-width:560px; max-height:82vh; display:flex; flex-direction:column; box-shadow: var(--shadow-lg); }
+.rvndr-box { background:var(--surface); border:1px solid var(--border2); border-radius:16px; width:100%; max-width:560px; max-height:82vh; display:flex; flex-direction:column; box-shadow: var(--shadow-lg);
+    /* 🆕 NUEVO: misma animación "lejos→cerca" que .modal-box, para los 13
+       paneles grandes que usan .rvndr-box (Info Rvndr, Sus Clientes,
+       Información de Clientes, Avisos, etc.). El origen (transform-origin)
+       se deja en el centro salvo que algún modal puntual lo cambie por JS
+       (ver abrirClienteMasInfo, que lo mueve al punto del clic). */
+    transform: scale(.9); opacity: 0; transition: transform .2s cubic-bezier(.34,1.26,.64,1), opacity .15s ease; }
+.rvndr-overlay.show .rvndr-box { transform: scale(1); opacity: 1; }
 .rvndr-head { display:flex; align-items:center; justify-content:space-between; padding:16px 18px; border-bottom:1px solid var(--border); }
 .rvndr-head h3 { font-size:15px; font-weight:800; display:flex; align-items:center; gap:8px; }
 .rvndr-close { width:28px; height:28px; border-radius:8px; border:1px solid var(--border2); background:var(--bg2); color:var(--text2); cursor:pointer; font-size:15px; display:flex; align-items:center; justify-content:center; }
@@ -510,7 +524,11 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
 /* ── GUIDE MODAL ── */
 .guide-modal { position: fixed; inset: 0; z-index: 400; display: none; }
 .guide-modal.show { display: block; }
-.guide-box { position: fixed; background: var(--surface); border: 1px solid var(--border2); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 16px 18px; max-height: 70vh; overflow-y: auto; }
+.guide-box { position: fixed; background: var(--surface); border: 1px solid var(--border2); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 16px 18px; max-height: 70vh; overflow-y: auto;
+    /* 🆕 NUEVO: misma animación "lejos→cerca" que .modal-box/.rvndr-box,
+       para el único modal restante del panel (Guía rápida). */
+    transform: scale(.92); opacity: 0; transition: transform .2s cubic-bezier(.34,1.26,.64,1), opacity .15s ease; }
+.guide-modal.show .guide-box { transform: scale(1); opacity: 1; }
 .guide-box h3 { font-size: 14px; font-weight: 800; margin-bottom: 4px; display:flex; justify-content:space-between; align-items:center; }
 .guide-box p, .guide-box li { font-size: 12px; color: var(--text2); line-height: 1.6; }
 .guide-box ul { padding-left: 18px; margin-top: 4px; }
@@ -538,7 +556,13 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
    "Eliminar" no hacía nada. Solo se sube el z-index de ESTE modal
    puntual, el resto de los .modal-overlay del archivo no cambia. */
 #aviso-eliminar-modal.show { z-index: 501; }
-.modal-box { background: var(--surface); border:1px solid var(--border2); border-radius:14px; padding:24px; width:100%; max-width:380px; max-height:90vh; overflow-y:auto; text-align:center; box-shadow: var(--shadow-lg); }
+.modal-box { background: var(--surface); border:1px solid var(--border2); border-radius:14px; padding:24px; width:100%; max-width:380px; max-height:90vh; overflow-y:auto; text-align:center; box-shadow: var(--shadow-lg);
+    /* 🆕 NUEVO: animación "aparece de más lejos a más cerca" (achicado y
+       transparente → tamaño real y opaco) — aplica por igual a los 18
+       modales de confirmación que usan .modal-box, sin tocar nada de
+       cada uno en particular. */
+    transform: scale(.88); opacity: 0; transition: transform .2s cubic-bezier(.34,1.26,.64,1), opacity .15s ease; }
+.modal-overlay.show .modal-box { transform: scale(1); opacity: 1; }
 .modal-icon { width:44px; height:44px; border-radius:50%; background: var(--red-pale); display:flex; align-items:center; justify-content:center; margin: 0 auto 14px; }
 .modal-box h3 { font-size:16px; font-weight:800; margin-bottom:8px; }
 .modal-box p { font-size:12.5px; color:var(--text2); margin-bottom:20px; }
@@ -1014,7 +1038,16 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
     <div class="rvndr-box" style="max-width:640px">
         <div class="rvndr-head">
             <h3><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Info Rvndr</h3>
-            <button class="rvndr-close" onclick="closeRvndr()">✕</button>
+            <div style="display:flex;align-items:center;gap:6px">
+                <!-- 🆕 NUEVO: refresca CLIENTES_TODOS (clientes ya registrados, con
+                     sus datos al día) y panelGestion (de donde salen los clientes
+                     "nuevos" que ya hicieron un pedido pero todavía no se
+                     registraron) sin cerrar el modal — ver actualizarInfoRvndr(). -->
+                <button class="rvndr-close" id="rvndr-refresh-btn" onclick="actualizarInfoRvndr()" title="Actualizar">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                </button>
+                <button class="rvndr-close" onclick="closeRvndr()">✕</button>
+            </div>
         </div>
         <div class="rvndr-body" id="rvndr-body">
             <div class="loader"><div class="spin"></div><p>Cargando...</p></div>
@@ -3195,7 +3228,16 @@ async function loadData() {
                     const t = (g.tipoEntrega || (g.envio && g.envio.tipoEntrega) || (g.cliente && g.cliente.tipoEntrega) || '').toLowerCase();
                     return t === 'retirar' ? 'retiro' : t;
                 })(),
-                cliente: g.clienteInfo || (typeof g.cliente === 'object' ? g.cliente : _parsearClienteString(g.cliente)) || g.envio || {},
+                // 🔧 FIX: dirección/provincia/ciudad/código postal del cliente
+                // venían sueltos en el propio registro (g.direccion, etc. —
+                // ver workerpagos.js handlePanelGestion), nunca dentro de
+                // clienteInfo/cliente/envio — por eso "Información de
+                // Clientes" solo mostraba el teléfono. Se completan acá como
+                // respaldo, sin pisar lo que ya traiga clienteInfo/cliente/envio.
+                cliente: Object.assign(
+                    { direccion: g.direccion || '', direccionAlternativa: g.direccionAlternativa || '', provincia: g.provincia || '', ciudad: g.ciudad || '', codigoPostal: g.codigoPostal || '' },
+                    g.clienteInfo || (typeof g.cliente === 'object' ? g.cliente : _parsearClienteString(g.cliente)) || g.envio || {}
+                ),
             };
         })
         .filter(Boolean);
@@ -10700,6 +10742,26 @@ function openRvndr() {
 }
 function closeRvndr() { document.getElementById('rvndr-overlay').classList.remove('show'); }
 
+// 🆕 NUEVO: botón "Actualizar" de "Info Rvndr" — trae de nuevo CLIENTES_TODOS
+// (clientes ya registrados, con sus datos al día) y panelGestion (de donde
+// "Información de Clientes" arma los clientes que ya hicieron un pedido pero
+// todavía no se registraron) llamando a loadData(), la misma función que ya
+// usa el "Actualizar" de la barra lateral — sin tocar ninguna otra pestaña ni
+// cerrar este modal. Después vuelve a dibujar todo con renderRvndrShell(),
+// igual que al abrir el modal.
+async function actualizarInfoRvndr() {
+    const btn = document.getElementById('rvndr-refresh-btn');
+    if (btn) { btn.disabled = true; btn.style.opacity = '.5'; btn.querySelector('svg').style.animation = 'spin .8s linear infinite'; }
+    try {
+        await loadData();
+        renderRvndrShell();
+    } catch (_) {
+        // si falla, se deja lo que ya estaba en pantalla (no se rompe nada)
+    } finally {
+        if (btn) { btn.disabled = false; btn.style.opacity = ''; const s = btn.querySelector('svg'); if (s) s.style.animation = ''; }
+    }
+}
+
 // 🆕 Revendedores registrados que todavía no fueron invitados a la
 // comunidad de WhatsApp (ver COMUNIDAD_INVITADOS, cargado en loadData()).
 // Ordenados por fecha de alta real (fechaAlta), más nuevos primero.
@@ -11030,12 +11092,12 @@ function clientesDe(codigo) {
         const tel = String(g.cliente && g.cliente.telefono || '').replace(/\D/g,'');
         if (!tel || telsRegistrados.has(tel)) return;
         if (!porTelefono[tel]) {
-            porTelefono[tel] = {
-                nombre: (g.cliente && g.cliente.nombre) || '',
-                apellido: (g.cliente && g.cliente.apellido) || '',
-                telefono: (g.cliente && g.cliente.telefono) || '',
-                codigoVendedor: codigo
-            };
+            // 🔧 FIX: antes solo se copiaban nombre/apellido/teléfono y se
+            // perdían dirección/provincia/ciudad/CP que sí trae g.cliente
+            // (ver loadData(), donde panelGestion ya los completa) — un
+            // cliente sin registrar en CLIENTES_TODOS mostraba "Ver más"
+            // vacío aunque el pedido SÍ tuviera esos datos.
+            porTelefono[tel] = Object.assign({}, g.cliente || {}, { codigoVendedor: codigo });
         }
     });
     return registrados.concat(Object.values(porTelefono));
@@ -11082,6 +11144,20 @@ function _pillPendienteAprobado(cant, aprobado) {
     const texto = aprobado ? 'Aprobado' : 'Pendiente';
     return `<span style="background:${bg};color:${color};font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:20px;white-space:nowrap">${texto}${cant>1?' x'+cant:''}</span>`;
 }
+// 🆕 NUEVO: una sola etiqueta chica (no dos) para la cinta compacta de la
+// lista — si tiene algo pendiente se prioriza mostrar eso (necesita
+// seguimiento); si todo ya está aprobado, muestra eso. Usa la clase
+// .rvcli-corner-tag (nueva, exclusiva de esta lista) para posicionarse
+// en una esquina sin agrandar la cinta.
+function _etiquetaEsquinaCliente(c) {
+    if (c.pedidosPendientes > 0) {
+        return `<span class="rvcli-corner-tag" style="background:var(--amber-pale);color:var(--amber)">Pendiente${c.pedidosPendientes>1?' x'+c.pedidosPendientes:''}</span>`;
+    }
+    if (c.pedidosAprobados > 0) {
+        return `<span class="rvcli-corner-tag" style="background:var(--green-pale);color:var(--green)">Aprobado${c.pedidosAprobados>1?' x'+c.pedidosAprobados:''}</span>`;
+    }
+    return '';
+}
 
 function renderRvcliLista(codigo, filter) {
     const wrap = document.getElementById('rvcli-lista-wrap');
@@ -11104,10 +11180,10 @@ function renderRvcliLista(codigo, filter) {
     const visibles = conCompras.slice(0, rvcliShown);
     let html = visibles.map((c,i) => {
         const nombre = `${c.nombre||''} ${c.apellido||''}`.trim() || 'Cliente';
-        return `<div class="rank-row" onclick="abrirClienteMasInfo('${codigo}','${esc(c.telefono||'')}')">
+        return `<div class="rank-row rvcli-row" onclick="abrirClienteMasInfo('${codigo}','${esc(c.telefono||'')}', event)">
+            ${_etiquetaEsquinaCliente(c)}
             <div class="rank-pos">#${i+1}</div>
-            <div class="rank-body"><div class="rank-name">${esc(nombre)}</div><div class="rank-sub">${c.telefono ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:3px;display:inline-block"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>'+esc(c.telefono) : 'Sin teléfono'}</div>
-            <div style="display:flex;gap:4px;margin-top:4px">${_pillPendienteAprobado(c.pedidosPendientes, false)}${_pillPendienteAprobado(c.pedidosAprobados, true)}</div></div>
+            <div class="rank-body"><div class="rank-name">${esc(nombre)}</div><div class="rank-sub">${c.telefono ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:3px;display:inline-block"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>'+esc(c.telefono) : 'Sin teléfono'}</div></div>
             <div class="rank-val">${c.pedidos}<span>compra${c.pedidos!==1?'s':''}</span></div>
         </div>`;
     }).join('');
@@ -11121,7 +11197,18 @@ function renderRvcliLista(codigo, filter) {
     wrap.innerHTML = html;
 }
 
-function abrirClienteMasInfo(codigo, telefono) {
+// 🆕 NUEVO: despliega/oculta los datos ampliados de "Datos de identidad"
+// (dirección completa) dentro del detalle de un cliente.
+function toggleClidetVerMas() {
+    const body = document.getElementById('clidet-vermas-body');
+    const btn = document.getElementById('clidet-vermas-btn');
+    if (!body || !btn) return;
+    const abrir = body.style.display === 'none';
+    body.style.display = abrir ? 'block' : 'none';
+    btn.textContent = abrir ? 'Ver menos ▴' : 'Ver más ▾';
+}
+
+function abrirClienteMasInfo(codigo, telefono, ev) {
     const clientes = clientesDe(codigo);
     const c = clientes.find(x => String(x.telefono||'') === String(telefono)) || {};
     const nombre = `${c.nombre||''} ${c.apellido||''}`.trim() || 'Cliente';
@@ -11139,6 +11226,22 @@ function abrirClienteMasInfo(codigo, telefono) {
     const tyc = c.terminosCondicionesAceptado === true ? ICO_CHECK_OK + 'Aceptados' : (c.terminosCondicionesAceptado === false ? ICO_CHECK_NO + 'No aceptados' : '— Sin datos');
     const pp  = c.politicaPrivacidadAceptado === true ? ICO_CHECK_OK + 'Aceptada' : (c.politicaPrivacidadAceptado === false ? ICO_CHECK_NO + 'No aceptada' : '— Sin datos');
 
+    // 🆕 NUEVO: ícono de teléfono y de ubicación, reutilizados abajo (antes
+    // se repetía el mismo <svg> de teléfono una sola vez; ahora también
+    // lo necesita el bloque "Ver más").
+    const _icoTel = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:3px;display:inline-block"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
+    const _icoPin = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:3px;display:inline-block"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`;
+
+    // 🆕 NUEVO: datos ampliados (dirección completa como en el modal de
+    // "Datos de entrega" de tienda.html) — se guardan colapsados detrás
+    // de "Ver más" para no alargar la tarjeta cuando no se necesitan.
+    const extra = [];
+    if (c.direccion) extra.push(`${_icoPin}${esc(c.direccion)}`);
+    if (c.direccionAlternativa) extra.push(`${_icoPin}Ref.: ${esc(c.direccionAlternativa)}`);
+    if (c.ciudad || c.provincia) extra.push(`${_icoPin}${esc([c.ciudad, c.provincia].filter(Boolean).join(', '))}`);
+    if (c.codigoPostal) extra.push(`${_icoPin}CP ${esc(c.codigoPostal)}`);
+    if (c.email) extra.push(`${ICO_MAIL}${esc(c.email)}`);
+
     let html = `
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px">
             <div class="podium-avatar" style="margin:0;width:44px;height:44px;font-size:16px">${initials(nombre)}</div>
@@ -11146,12 +11249,16 @@ function abrirClienteMasInfo(codigo, telefono) {
         </div>
 
         <h2 class="section-title" style="font-size:13px">Datos de identidad</h2>
-        <div class="ship-block" style="margin-bottom:18px">
-            ${c.telefono ? `<div class="ship-row"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:3px;display:inline-block"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>${esc(c.telefono)}</div>` : ''}
-            ${c.direccion ? `<div class="ship-row"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:3px;display:inline-block"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>${esc(c.direccion)}</div>` : ''}
-            ${c.email ? `<div class="ship-row">${ICO_MAIL}${esc(c.email)}</div>` : ''}
-            ${!c.telefono && !c.direccion && !c.email ? `<div class="ship-row" style="color:var(--text3)">Sin más datos de identidad cargados.</div>` : ''}
+        <div class="ship-block" style="margin-bottom:6px">
+            <div class="ship-row"><strong>Nombre:</strong>&nbsp;${esc(c.nombre || '—')}</div>
+            <div class="ship-row"><strong>Apellido:</strong>&nbsp;${esc(c.apellido || '—')}</div>
+            ${c.telefono ? `<div class="ship-row">${_icoTel}${esc(c.telefono)}</div>` : ''}
+            ${!c.telefono && !extra.length ? `<div class="ship-row" style="color:var(--text3)">Sin más datos de identidad cargados.</div>` : ''}
         </div>
+        ${extra.length ? `<button type="button" id="clidet-vermas-btn" onclick="toggleClidetVerMas()" style="background:none;border:none;color:var(--blue);font-size:11px;font-weight:700;cursor:pointer;padding:2px 0;margin-bottom:18px">Ver más ▾</button>
+        <div id="clidet-vermas-body" class="ship-block" style="display:none;margin-top:-10px;margin-bottom:18px">
+            ${extra.map(e => `<div class="ship-row">${e}</div>`).join('')}
+        </div>` : '<div style="margin-bottom:12px"></div>'}
 
         <h2 class="section-title" style="font-size:13px">Aceptación de términos legales</h2>
         <div class="ship-block" style="margin-bottom:18px">
@@ -11215,7 +11322,19 @@ function abrirClienteMasInfo(codigo, telefono) {
         <div class="ship-block"><div class="ship-row" style="color:var(--text3)">Sin regalos registrados todavía para este cliente.</div></div>`;
 
     document.getElementById('clidet-body').innerHTML = html;
-    document.getElementById('cliente-detalle-modal').classList.add('show');
+    // 🆕 NUEVO: la tarjeta de este modal "crece" desde el punto exacto
+    // donde se tocó la cinta de la lista, en vez de aparecer siempre
+    // desde el centro — así se ve claro de dónde salió, sin sensación de
+    // que la lista "desapareció". Si no hay evento de clic disponible
+    // (se llamó desde otro lado), usa el centro de la pantalla como antes.
+    const modalCliDet = document.getElementById('cliente-detalle-modal');
+    const boxCliDet = modalCliDet.querySelector('.rvndr-box');
+    if (boxCliDet) {
+        boxCliDet.style.transformOrigin = (ev && typeof ev.clientX === 'number')
+            ? `${ev.clientX}px ${ev.clientY}px`
+            : '';
+    }
+    modalCliDet.classList.add('show');
 }
 
 // ═══════════════════════════════════════════════════════════
