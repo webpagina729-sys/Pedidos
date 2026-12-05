@@ -11013,7 +11013,32 @@ function abrirRvndrMasInfo(codigo) {
 }
 
 function clientesDe(codigo) {
-    return CLIENTES_TODOS.filter(c => String(c.codigoVendedor||'').toUpperCase() === codigo);
+    const registrados = CLIENTES_TODOS.filter(c => String(c.codigoVendedor||'').toUpperCase() === codigo);
+    // 🆕 NUEVO: clientes que solo existen por tener pedidos (pendientes,
+    // aprobados o confirmados) en panelGestion, pero que nunca quedaron
+    // registrados en el Worker de clientes (CLIENTES_TODOS) — antes eran
+    // invisibles acá ("Información de Clientes" decía "Sin clientes")
+    // aunque SÍ aparecieran en "Sus Clientes" (Lista de pedidos → Pedidos
+    // locales/Enviados, abrirSusClientes), que lee panelGestion directo.
+    // No se duplica a nadie: si el teléfono ya está en CLIENTES_TODOS, se
+    // usan sus datos completos (ahí puede haber email/dirección/legales);
+    // si no, se arma un cliente mínimo con lo que trae el propio pedido.
+    const telsRegistrados = new Set(registrados.map(c => String(c.telefono||'').replace(/\D/g,'')).filter(Boolean));
+    const porTelefono = {};
+    panelGestion.forEach(g => {
+        if (g.codigoVendedor !== codigo) return;
+        const tel = String(g.cliente && g.cliente.telefono || '').replace(/\D/g,'');
+        if (!tel || telsRegistrados.has(tel)) return;
+        if (!porTelefono[tel]) {
+            porTelefono[tel] = {
+                nombre: (g.cliente && g.cliente.nombre) || '',
+                apellido: (g.cliente && g.cliente.apellido) || '',
+                telefono: (g.cliente && g.cliente.telefono) || '',
+                codigoVendedor: codigo
+            };
+        }
+    });
+    return registrados.concat(Object.values(porTelefono));
 }
 function pedidosDeClienteEnRevendedor(codigo, telefono) {
     const tel = (telefono||'').replace(/\D/g,'');
@@ -11040,6 +11065,24 @@ function abrirClientesDeRevendedor(codigo) {
     document.getElementById('rvndr-clientes-modal').classList.add('show');
 }
 
+// 🆕 NUEVO: para "Información de Clientes" (Info Rvndr) se simplifican
+// los 3 estados reales de un pedido (pendiente/aprobado/confirmado, ver
+// ESTADO_REAL_LABEL y su uso en Lista de Pedidos) a solo 2 etiquetas:
+// todo lo que todavía no se pagó (estadoReal 'pendiente' o 'aprobado')
+// se ve acá como "Pendiente"; solo lo ya pagado ('confirmado') pasa a
+// verse como "Aprobado". No toca estadoReal ni ESTADO_REAL_LABEL —
+// es solo una relectura para esta vista puntual.
+function _pedidoClienteEsAprobado(g) {
+    return g.estadoReal === 'confirmado';
+}
+function _pillPendienteAprobado(cant, aprobado) {
+    if (!cant) return '';
+    const bg = aprobado ? 'var(--green-pale)' : 'var(--amber-pale)';
+    const color = aprobado ? 'var(--green)' : 'var(--amber)';
+    const texto = aprobado ? 'Aprobado' : 'Pendiente';
+    return `<span style="background:${bg};color:${color};font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:20px;white-space:nowrap">${texto}${cant>1?' x'+cant:''}</span>`;
+}
+
 function renderRvcliLista(codigo, filter) {
     const wrap = document.getElementById('rvcli-lista-wrap');
     if (!wrap) return;
@@ -11047,8 +11090,11 @@ function renderRvcliLista(codigo, filter) {
     const q = (filter||'').toLowerCase().trim();
     const filtered = q ? clientes.filter(c => `${c.nombre||''} ${c.apellido||''}`.toLowerCase().includes(q)) : clientes;
 
-    const conCompras = filtered.map(c => ({ ...c, pedidos: pedidosDeClienteEnRevendedor(codigo, c.telefono).length }))
-        .sort((a,b) => b.pedidos - a.pedidos);
+    const conCompras = filtered.map(c => {
+        const pedidosDelCliente = pedidosDeClienteEnRevendedor(codigo, c.telefono);
+        const aprobados = pedidosDelCliente.filter(_pedidoClienteEsAprobado).length;
+        return { ...c, pedidos: pedidosDelCliente.length, pedidosAprobados: aprobados, pedidosPendientes: pedidosDelCliente.length - aprobados };
+    }).sort((a,b) => b.pedidos - a.pedidos);
 
     if (!conCompras.length) {
         wrap.innerHTML = `<div class="empty" style="padding:30px 10px"><div class="empty-icon">${ICO_GRUPO}</div><h3>Sin clientes</h3><p>Este revendedor todavía no tiene clientes registrados.</p></div>`;
@@ -11060,7 +11106,8 @@ function renderRvcliLista(codigo, filter) {
         const nombre = `${c.nombre||''} ${c.apellido||''}`.trim() || 'Cliente';
         return `<div class="rank-row" onclick="abrirClienteMasInfo('${codigo}','${esc(c.telefono||'')}')">
             <div class="rank-pos">#${i+1}</div>
-            <div class="rank-body"><div class="rank-name">${esc(nombre)}</div><div class="rank-sub">${c.telefono ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:3px;display:inline-block"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>'+esc(c.telefono) : 'Sin teléfono'}</div></div>
+            <div class="rank-body"><div class="rank-name">${esc(nombre)}</div><div class="rank-sub">${c.telefono ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:3px;display:inline-block"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>'+esc(c.telefono) : 'Sin teléfono'}</div>
+            <div style="display:flex;gap:4px;margin-top:4px">${_pillPendienteAprobado(c.pedidosPendientes, false)}${_pillPendienteAprobado(c.pedidosAprobados, true)}</div></div>
             <div class="rank-val">${c.pedidos}<span>compra${c.pedidos!==1?'s':''}</span></div>
         </div>`;
     }).join('');
@@ -11127,6 +11174,41 @@ function abrirClienteMasInfo(codigo, telefono) {
                 <div class="race-track"><div class="race-fill" style="width:${Math.max(6,q/max*100)}%"></div></div></div></div>`;
         });
         html += `</div>`;
+    }
+
+    // 🆕 NUEVO: detalle pedido por pedido (fecha, hora, productos y
+    // etiqueta Pendiente/Aprobado) — antes "Información de Clientes" solo
+    // mostraba el resumen de arriba (cantidad + total gastado); ahora
+    // muestra lo mismo que "Sus Clientes" (Lista de pedidos → Pedidos
+    // locales/Enviados), incluidos los pedidos todavía pendientes.
+    if (compras.length) {
+        const comprasOrdenadas = [...compras].sort((a,b) => (b.fecha||0) - (a.fecha||0));
+        html += `<h2 class="section-title" style="font-size:13px">Pedidos</h2><div style="margin-bottom:18px">` +
+            comprasOrdenadas.map((g, i) => {
+                const idPed = `clidet-ped-${i}`;
+                const fecha = ba(g.fecha);
+                const totalU = (g.items||[]).reduce((s,it)=>s+(Number(it.cantidad)||1),0);
+                const rows = (g.items||[]).map(it => `<tr><td><div class="prod-name">${_miniaturaProducto(g.categoria, it.nombre)}${esc(it.nombre)}</div></td><td class="qty-num">${it.cantidad}</td></tr>`).join('');
+                return `<div class="ribbon" id="${idPed}" style="margin-bottom:8px">
+                    <div class="ribbon-head" onclick="toggleRibbonEl('${idPed}')" style="background:var(--surface2)">
+                        <div class="ribbon-main">
+                            <span style="font-size:14px">${catIcon(g.categoria)}</span>
+                            <span class="r-name">${CAT_LABELS[g.categoria] || g.categoria}</span>
+                            ${_pillPendienteAprobado(1, _pedidoClienteEsAprobado(g))}
+                        </div>
+                        <div class="ribbon-meta"><span class="r-date">${fecha}</span>
+                            <svg class="r-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+                        </div>
+                    </div>
+                    <div class="ribbon-body"><div class="ribbon-inner">
+                        <table class="prod-table"><thead><tr><th>Producto</th><th style="text-align:center">Cant.</th></tr></thead><tbody>${rows}</tbody></table>
+                        <div class="order-foot">
+                            <div class="foot-meta"><strong>${(g.items||[]).length}</strong> prod. · <strong>${totalU}</strong> unid. · Total: <strong>${money(g.total)}</strong></div>
+                        </div>
+                    </div></div>
+                </div>`;
+            }).join('') +
+        `</div>`;
     }
 
     html += `<h2 class="section-title" style="font-size:13px">Regalos recibidos</h2>
