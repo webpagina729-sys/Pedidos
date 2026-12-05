@@ -492,10 +492,15 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
 /* 🆕 NUEVO: exclusivas de la lista de "Información de Clientes" — NO
    tocan .rank-row/.rank-body/.rank-val (compartidas por otras listas del
    panel, como rankings de revendedores y estadísticas). Hace la cinta
-   más baja (menos padding) y deja la etiqueta Pendiente/Aprobado chica
-   en una esquina en vez de ocupar su propia línea. */
-.rvcli-row { position:relative; padding:8px 14px; }
-.rvcli-corner-tag { position:absolute; top:6px; right:10px; font-size:9px; font-weight:700; padding:1px 6px; border-radius:20px; white-space:nowrap; }
+   más baja (menos padding) y apila la etiqueta Pendiente/Aprobado chica
+   arriba del número de compras (en vez de superponerse con él). */
+.rvcli-row { padding:8px 14px; }
+/* 🔧 FIX: la etiqueta iba con position:absolute en la esquina — se
+   superponía justo con el número de compras de .rank-val, que vive en esa
+   misma esquina. Ahora .rvcli-val apila los dos (etiqueta arriba, número +
+   "compras" abajo) con flex-column, sin tocar .rank-val en sí. */
+.rvcli-val { display:flex; flex-direction:column; align-items:flex-end; gap:3px; }
+.rvcli-corner-tag { font-size:9px; font-weight:700; padding:1px 6px; border-radius:20px; white-space:nowrap; }
 
 /* ── RVNDR FLOATING MODAL ── */
 .rvndr-overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); backdrop-filter: blur(3px); z-index:500; display:none; align-items:center; justify-content:center; padding:16px; }
@@ -11181,10 +11186,12 @@ function renderRvcliLista(codigo, filter) {
     let html = visibles.map((c,i) => {
         const nombre = `${c.nombre||''} ${c.apellido||''}`.trim() || 'Cliente';
         return `<div class="rank-row rvcli-row" onclick="abrirClienteMasInfo('${codigo}','${esc(c.telefono||'')}', event)">
-            ${_etiquetaEsquinaCliente(c)}
             <div class="rank-pos">#${i+1}</div>
             <div class="rank-body"><div class="rank-name">${esc(nombre)}</div><div class="rank-sub">${c.telefono ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-2px;margin-right:3px;display:inline-block"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>'+esc(c.telefono) : 'Sin teléfono'}</div></div>
-            <div class="rank-val">${c.pedidos}<span>compra${c.pedidos!==1?'s':''}</span></div>
+            <div class="rank-val rvcli-val">
+                ${_etiquetaEsquinaCliente(c)}
+                <div>${c.pedidos}<span>compra${c.pedidos!==1?'s':''}</span></div>
+            </div>
         </div>`;
     }).join('');
 
