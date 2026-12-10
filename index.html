@@ -3060,9 +3060,23 @@ async function loadData() {
     ]);
     actualizarBadgeReclamos(); // 🔧 NUEVO: se actualiza cada vez que se carga/actualiza el panel
 
-    ESTADOS_CONFIRMADOS = (estadosRes && estadosRes.ok && estadosRes.confirmados) || {};
-    ESTADOS_PAGADOS     = (estadosRes && estadosRes.ok && estadosRes.pagados) || {};
-    ESTADOS_ELIMINADOS  = (estadosRes && estadosRes.ok && estadosRes.eliminados) || {};
+    // 🔧 FIX: /api/estados-pedidos es la llamada más pesada de todo
+    // loadData() (recorre a TODOS los revendedores) y antes, si fallaba o
+    // tardaba más de los 12s de fetchJson, esto pisaba las 3 variables con
+    // {} (vacío) — en ese instante, TODO pedido aprobado/confirmado volvía
+    // a verse como "pendiente" y TODO pedido eliminado por un usuario
+    // reaparecía, hasta el próximo refresh que sí funcionara. Ahora, si
+    // esta llamada puntual falla, se conserva el último valor bueno que
+    // ya se había cargado (estas variables persisten entre refrescos) en
+    // vez de resetear a vacío — y se avisa en pantalla que ese dato no se
+    // pudo actualizar, en vez de fallar en silencio.
+    if (estadosRes && estadosRes.ok) {
+        ESTADOS_CONFIRMADOS = estadosRes.confirmados || {};
+        ESTADOS_PAGADOS     = estadosRes.pagados || {};
+        ESTADOS_ELIMINADOS  = estadosRes.eliminados || {};
+    } else {
+        toast('No se pudo actualizar el estado de los pedidos (aprobados/confirmados/eliminados) — se muestra el último dato conocido', 'err');
+    }
     // 🆕 NUEVO: pedidoId → datos de la sociedad, para que renderPedidosView()
     // sepa cuáles registros de panelGestion son de una sociedad (etiqueta
     // "(Sociedad)") y cuál es su estado real (pago en proceso/aprobado),
