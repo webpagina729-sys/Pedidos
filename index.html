@@ -10812,6 +10812,14 @@ function renderNuevosUsuarios() {
     cont.innerHTML = nuevos.map(r => {
         const codigo = String(r.codigoVendedor).toUpperCase();
         const nombre = fullName(r) || codigo;
+        // 🆕 "Notificar" (guía hacia "Mi Tienda"): mismo criterio que ya
+        // bloquea "Invitar a la comunidad" (sin WhatsApp guardado — nunca
+        // completó sus datos), pero solo a partir de las 24hs de alta,
+        // para no ofrecer notificar a alguien recién registrado que
+        // todavía puede estar completando sus datos en ese momento.
+        const sinWhatsapp = !(r.whatsappRevendedor || r.telefono);
+        const pasaron24h = (Date.now() - (_msFecha(r.fechaAlta) || 0)) > 24 * 60 * 60 * 1000;
+        const mostrarNotificar = sinWhatsapp && pasaron24h && r.uid;
         return `<div class="ribbon" style="margin-bottom:8px">
             <div class="ribbon-head" style="cursor:default">
                 <div class="ribbon-main">
@@ -10831,10 +10839,39 @@ function renderNuevosUsuarios() {
                     <button class="btn-head" style="width:100%;justify-content:center" onclick="invitarComunidad('${codigo}')">
                         Invitar a la comunidad
                     </button>
+                    ${mostrarNotificar ? `<button type="button" id="btn-notificar-guia-${esc(r.uid)}" class="btn-head" style="width:100%;justify-content:center;margin-top:6px" onclick="notificarGuiaMiTienda('${esc(r.uid)}','${codigo}','${esc((r.nombre||'').replace(/'/g,"\\'"))}','${esc((r.apellido||'').replace(/'/g,"\\'"))}',this)">
+                        Notificar
+                    </button>` : ''}
                 </div>
             </div>
         </div>`;
     }).join('');
+}
+
+// 🆕 "Notificar" en "Nuevos Usuarios": le avisa (vía backend) a un
+// revendedor que todavía no completó sus datos ni configuró su catálogo
+// (24hs+ sin WhatsApp guardado) que la próxima vez que entre a stock.html
+// va a ver una guía paso a paso hacia "Mi Tienda". No abre WhatsApp (no
+// tiene número guardado, por eso está acá) — solo marca la bandera.
+function notificarGuiaMiTienda(uid, codigo, nombre, apellido, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Notificando…'; }
+    fetch('https://datosderevendedor.tuweb.workers.dev/api/admin/notificar-guia-mitienda', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid, codigoVendedor: codigo, nombre, apellido }),
+    }).then(res => res.ok ? res.json() : Promise.reject())
+      .then(data => {
+          if (data && data.ok) {
+              toast('Se le va a mostrar la guía la próxima vez que inicie sesión en stock.html');
+              if (btn) { btn.textContent = 'Notificado ✓'; }
+          } else {
+              throw new Error('respuesta no ok');
+          }
+      })
+      .catch(() => {
+          toast('No se pudo notificar — intentá de nuevo', 'err');
+          if (btn) { btn.disabled = false; btn.textContent = 'Notificar'; }
+      });
 }
 
 // 🆕 Botón tacho de basura de "Nuevos Usuarios" — para revendedores sin
@@ -11038,11 +11075,15 @@ function abrirRvndrMasInfo(codigo) {
             <div class="ship-row">Email: <strong>${esc(info.email || '—')}</strong></div>
             <button class="btn-act" style="margin-top:6px" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none';this.textContent=this.textContent==='Ver Más'?'Ver Menos':'Ver Más'">Ver Más</button>
             <div style="display:none;margin-top:8px">
+                ${(!info.whatsappRevendedor && !info.provincia) ? `
+                <div class="ship-row" style="color:var(--text2);font-style:italic">Aún no completó sus datos en Mi Tienda (sin provincia, ciudad, dirección, WhatsApp ni CUIT).</div>
+                ` : `
                 <div class="ship-row">Provincia: <strong>${esc(info.provincia || '—')}</strong></div>
                 <div class="ship-row">Ciudad: <strong>${esc(info.ciudad || '—')}</strong></div>
                 <div class="ship-row">Código Postal: <strong>${esc(info.codigoPostal || '—')}</strong></div>
                 <div class="ship-row">WhatsApp: <strong>${esc(info.whatsappRevendedor || '—')}</strong></div>
                 <div class="ship-row">CUIT: <strong>${esc(info.cuitRevendedor || '—')}</strong></div>
+                `}
                 <div class="ship-row">Fecha de nacimiento: <strong>${esc(info.fechaNacimiento || '—')}</strong></div>
                 <div class="ship-row">ID de aceptación legal: <strong>${esc(info.legalAceptacionId || '—')}</strong></div>
                 <div class="ship-row">Fecha de aceptación legal: <strong>${esc(info.fechaAceptacionLegales || '—')}</strong></div>
