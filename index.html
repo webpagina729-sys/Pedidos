@@ -1299,6 +1299,18 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
     </div>
 </div>
 
+<!-- ══ CONFIRMACIÓN: ELIMINAR SOCIEDAD (creada y no activa) ══ -->
+<div class="modal-overlay" id="eliminar-sociedad-modal">
+    <div class="modal-box">
+        <div class="modal-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f43f5e" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m0 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></div>
+        <h3>¿Eliminar Sociedad?</h3>
+        <div class="modal-actions">
+            <button class="modal-cancel" onclick="SOC.cancelarEliminar()">Cancelar</button>
+            <button class="modal-confirm-btn" onclick="SOC.eliminarConfirmado()">Eliminar</button>
+        </div>
+    </div>
+</div>
+
 <!-- ══ CONFIRMACIÓN: ELIMINAR AVISO PARA SIEMPRE ══ -->
 <div class="modal-overlay" id="aviso-eliminar-modal">
     <div class="modal-box">
@@ -12199,10 +12211,13 @@ window.addEventListener('load', init);
     var css = document.createElement('style');
     css.textContent =
         '.soc-rib{background:var(--surface2);border:1px solid var(--border);border-radius:11px;margin-bottom:8px;overflow:hidden}' +
-        '.soc-rib>button.soc-h{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;background:none;border:0;color:var(--text);text-align:left;cursor:pointer;font-family:inherit}' +
+        '.soc-rib>.soc-h{display:flex;align-items:center;gap:10px;width:100%;padding:11px 12px;background:none;border:0;color:var(--text);text-align:left;cursor:pointer;font-family:inherit}' +
         '.soc-rib .soc-l{flex:1;min-width:0}.soc-rib .soc-n{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
         '.soc-rib .soc-s{font-size:11px;color:var(--text2);margin-top:1px}.soc-rib .soc-v{font-weight:800;font-size:13px;white-space:nowrap}' +
-        '.soc-rib .soc-c{transition:transform .2s;color:var(--text3);flex-shrink:0}.soc-rib.open>button.soc-h .soc-c{transform:rotate(180deg)}' +
+        '.soc-rib .soc-c{transition:transform .2s;color:var(--text3);flex-shrink:0}.soc-rib.open>.soc-h .soc-c{transform:rotate(180deg)}' +
+        // 🆕 Tachito de eliminar sociedad (solo sociedades creadas y no activas).
+        '.soc-h .soc-del{background:none;border:0;padding:4px;margin:0;cursor:pointer;flex-shrink:0;display:inline-flex;align-items:center;border-radius:6px}' +
+        '.soc-h .soc-del:hover{background:rgba(244,63,94,.12)}' +
         '.soc-rib>.soc-b{display:none;padding:4px 12px 12px;border-top:1px solid var(--border)}.soc-rib.open>.soc-b{display:block}' +
         '.soc-ln{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:12px;border-bottom:1px dashed var(--border)}.soc-ln:last-child{border-bottom:0}.soc-ln b{font-weight:700;text-align:right}' +
         '.soc-grp{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--text2);margin:14px 0 2px}' +
@@ -12229,10 +12244,27 @@ window.addEventListener('load', init);
     function money(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('es-AR'); }
     function fdh(ms) { if (!ms) return '—'; var d = new Date(ms); return d.toLocaleDateString('es-AR') + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }); }
     function ln(a, b) { return '<div class="soc-ln"><span>' + a + '</span><b>' + b + '</b></div>'; }
-    function rib(titulo, sub, valor, cuerpo, id) {
-        return '<div class="soc-rib"' + (id ? ' id="' + id + '"' : '') + '><button class="soc-h" onclick="SOC.tog(this)">' +
+    function rib(titulo, sub, valor, cuerpo, id, accionExtra) {
+        // 🔧 FIX: antes era <button class="soc-h">; para poder meterle un
+        // tachito de eliminar AL LADO del nombre (botón real, con su propio
+        // click) hay que dejar de envolver todo en un <button>, porque HTML
+        // no permite anidar <button> dentro de <button>. Pasa a ser un <div
+        // role="button"> — SOC.tog(this) sigue funcionando igual, solo usa
+        // "this.parentNode", nunca depende de que sea un <button>.
+        return '<div class="soc-rib"' + (id ? ' id="' + id + '"' : '') + '><div class="soc-h" role="button" tabindex="0" onclick="SOC.tog(this)">' +
             '<span class="soc-l"><div class="soc-n">' + titulo + '</div>' + (sub ? '<div class="soc-s">' + sub + '</div>' : '') + '</span>' +
-            (valor != null ? '<span class="soc-v">' + valor + '</span>' : '') + CHEV + '</button><div class="soc-b">' + (cuerpo || '') + '</div></div>';
+            (accionExtra || '') +
+            (valor != null ? '<span class="soc-v">' + valor + '</span>' : '') + CHEV + '</div><div class="soc-b">' + (cuerpo || '') + '</div></div>';
+    }
+    var ICO_TACHO_SOCIEDAD = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f43f5e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
+    // 🆕 Botón tacho de basura para eliminar una sociedad creada y no activa
+    // (sin pedidoId, nunca 'pagada'). Reutiliza el mismo ícono que "Nuevos
+    // Usuarios" (ICO_ELIMINAR_NUEVO_USUARIO, global) para que sea visualmente
+    // igual; acá se vuelve a declarar como constante local porque este
+    // módulo es una IIFE aparte y así no depende del orden de los <script>.
+    function botonEliminarSociedad(sociedadId) {
+        return '<button type="button" class="soc-del" title="Eliminar sociedad" ' +
+            'onclick="event.stopPropagation();SOC.confirmarEliminar(\'' + sociedadId + '\')">' + ICO_TACHO_SOCIEDAD + '</button>';
     }
     function estadoPill(s) {
         if (s.estadoPago === 'APROBADO') return '<span class="soc-pill g">Pagada</span>';
@@ -12247,6 +12279,41 @@ window.addEventListener('load', init);
     }
     var SOC = window.SOC = {};
     SOC.tog = function (btn) { btn.parentNode.classList.toggle('open'); };
+
+    // 🆕 Eliminar sociedad (creada y no activa) — tachito al lado del
+    // creador. Modal de confirmación compacto clonado del patrón ya usado
+    // en "Nuevos Usuarios" (#eliminar-nuevo-usuario-modal).
+    var _sociedadIdAEliminar = null;
+    SOC.confirmarEliminar = function (sociedadId) {
+        _sociedadIdAEliminar = sociedadId;
+        var m = document.getElementById('eliminar-sociedad-modal');
+        if (m) m.classList.add('show');
+    };
+    SOC.cancelarEliminar = function () {
+        var m = document.getElementById('eliminar-sociedad-modal');
+        if (m) m.classList.remove('show');
+        _sociedadIdAEliminar = null;
+    };
+    SOC.eliminarConfirmado = async function () {
+        var sociedadId = _sociedadIdAEliminar;
+        var m = document.getElementById('eliminar-sociedad-modal');
+        if (m) m.classList.remove('show');
+        _sociedadIdAEliminar = null;
+        if (!sociedadId) return;
+        try {
+            var r = await fetch(W + '/admin/eliminar-sociedad', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
+                body: JSON.stringify({ sociedadId: sociedadId }),
+            });
+            var d = await r.json().catch(function () { return {}; });
+            if (!r.ok || !d.ok) throw new Error(d.error || ('Error ' + r.status));
+            if (typeof toast === 'function') toast('Sociedad eliminada.');
+            renderSociedades();
+        } catch (e) {
+            if (typeof toast === 'function') toast('No se pudo eliminar la sociedad' + (e && e.message ? ' (' + e.message + ')' : ''), 'err');
+        }
+    };
 
     // 🆕 Historial de sociedades cerradas (ver renderSociedades/stats).
     var SOC_CERRADAS_CACHE = [];
@@ -12275,7 +12342,8 @@ window.addEventListener('load', init);
                         return '<div class="soc-member"><span><span class="soc-mn">' + esc(m.nombre || m.codigo) + '</span>' +
                             '<br><span class="soc-mm">' + esc(m.codigo || '') + '</span></span></div>';
                     }).join('') : '<div class="soc-empty">Sin integrantes.</div>'));
-            return rib(esc(s.creadorNombre || s.creadorCodigo), sub, tuvoPedido ? money(totalGrupo) : null, cuerpo);
+            return rib(esc(s.creadorNombre || s.creadorCodigo), sub, tuvoPedido ? money(totalGrupo) : null, cuerpo,
+                null, !s.pedidoId ? botonEliminarSociedad(s.sociedadId) : null);
         }).join('');
     }
     SOC.toggleHistorial = function () {
@@ -12327,7 +12395,7 @@ window.addEventListener('load', init);
                     '<br><span class="soc-mm">' + esc(m.codigo || '') + '</span></span>' +
                     '<span class="soc-pill ' + (m.estado === 'aceptado' ? 'g' : 'a') + '">' + esc(m.estado || '—') + '</span></div>';
             }).join('') : '<div class="soc-empty">Sin integrantes todavía.</div>');
-        return rib(esc(s.creadorNombre || s.creadorCodigo), sub, null, cuerpo);
+        return rib(esc(s.creadorNombre || s.creadorCodigo), sub, null, cuerpo, null, botonEliminarSociedad(s.sociedadId));
     }
 
     // 🆕 Datos de la última carga (para poder repintar con "Ver más" sin
@@ -12356,11 +12424,21 @@ window.addEventListener('load', init);
         var visibles = lista.slice(0, mostrar);
         var html = '<div class="soc-grp">' + titulo + '</div>';
         if (agruparPorCiudad) {
+            // 🔧 FIX: se agrupa por una clave normalizada (trim+lowercase) para que
+            // "Carlos Casares" y "Carlos casares" (mismo lugar, distinta tipeada)
+            // caigan en el mismo grupo y no dupliquen el encabezado de ciudad.
+            // El label que se muestra es el de la primera sociedad de ese grupo.
             var porCiudad = {};
-            visibles.forEach(function (s) { var c = s.ciudad || 'Sin ciudad'; (porCiudad[c] = porCiudad[c] || []).push(s); });
-            Object.keys(porCiudad).sort().forEach(function (ciudad) {
-                html += '<div class="soc-s" style="margin:10px 0 4px;font-weight:700">' + esc(ciudad) + '</div>' +
-                    porCiudad[ciudad].map(renderCard).join('');
+            visibles.forEach(function (s) {
+                var label = s.ciudad || 'Sin ciudad';
+                var clave = String(label).trim().toLowerCase();
+                if (!porCiudad[clave]) porCiudad[clave] = { label: label, items: [] };
+                porCiudad[clave].items.push(s);
+            });
+            Object.keys(porCiudad).sort().forEach(function (clave) {
+                var grupo = porCiudad[clave];
+                html += '<div class="soc-s" style="margin:10px 0 4px;font-weight:700">' + esc(grupo.label) + '</div>' +
+                    grupo.items.map(renderCard).join('');
             });
         } else {
             html += visibles.map(renderCard).join('');
