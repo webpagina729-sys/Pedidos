@@ -839,6 +839,13 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
         <button class="sidebar-btn menu-btn" data-view="proveedores-reg" onclick="switchView('proveedores-reg')" title="Proveedores registrados">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 9h1"/><path d="M14 9h1"/><path d="M9 13h1"/><path d="M14 13h1"/><path d="M9 21v-4h6v4"/></svg>
         </button>
+        <!-- 🆕 NUEVO: "Solicitud de eliminación" — cuentas que pidieron
+             eliminarse desde perfil.html (colección solicitudesEliminacion,
+             ver datosderevendedor_worker_COMPLETO.js). -->
+        <button class="sidebar-btn menu-btn" data-view="eliminaciones" style="position:relative" onclick="switchView('eliminaciones')" title="Solicitud de eliminación">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" y1="8" x2="22" y2="13"/><line x1="22" y1="8" x2="17" y2="13"/></svg>
+            <span id="elim-badge" style="display:none;position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 3px;border-radius:8px;background:var(--red,#f43f5e);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center">0</span>
+        </button>
         <button class="sidebar-btn" style="position:relative" onclick="openRvndr()" title="Info Rvndr">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             <span id="rvndr-nuevo-dot-sidebar" style="display:none;position:absolute;top:4px;right:4px;width:3px;height:3px;border-radius:50%;background:#f43f5e"></span>
@@ -927,6 +934,10 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 9h1"/><path d="M14 9h1"/><path d="M9 13h1"/><path d="M14 13h1"/><path d="M9 21v-4h6v4"/></svg>
                 Proveedores registrados
             </button>
+            <button class="menu-btn" data-view="eliminaciones" onclick="switchView('eliminaciones')">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" y1="8" x2="22" y2="13"/><line x1="22" y1="8" x2="17" y2="13"/></svg>
+                Solicitud de eliminación <span class="cnt2" id="cnt-elim">0</span>
+            </button>
             <button class="menu-btn" data-view="afiliados" onclick="switchView('afiliados')">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 Afiliados
@@ -1014,6 +1025,21 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
         <div class="view" id="view-proveedores-reg">
             <div class="section-sub">Proveedores que completaron el registro oficial desde su panel (proveedores.html)</div>
             <div id="proveedores-reg-wrap"><div class="loader"><div class="spin"></div><p>Cargando proveedores...</p></div></div>
+        </div>
+
+        <!-- VIEW: SOLICITUD DE ELIMINACIÓN (cuentas que pidieron eliminarse
+             desde perfil.html — colección solicitudesEliminacion). El
+             ícono junto al título abre el historial de cuentas ya
+             archivadas (colección historialEliminados). -->
+        <div class="view" id="view-eliminaciones">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px">
+                <div class="section-sub" style="margin:0">Solicitudes de eliminación de cuenta enviadas por los revendedores desde su perfil</div>
+                <button class="btn-head" style="flex-shrink:0" onclick="abrirHistorialEliminados()" title="Historial de Cuentas Eliminadas">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></svg>
+                    Historial de Cuentas Eliminadas
+                </button>
+            </div>
+            <div id="eliminaciones-wrap"></div>
         </div>
 
         <!-- VIEW: AFILIADOS (programa de afiliados — Worker afiliados.tuweb.workers.dev) -->
@@ -1258,6 +1284,17 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
     </div>
 </div>
 
+<!-- ══ MODAL HISTORIAL DE CUENTAS ELIMINADAS (archivadas tras 30 días) ══ -->
+<div class="rvndr-overlay" id="historial-elim-modal">
+    <div class="rvndr-box" style="max-width:520px">
+        <div class="rvndr-head">
+            <h3>Historial de Cuentas Eliminadas</h3>
+            <button class="rvndr-close" onclick="document.getElementById('historial-elim-modal').classList.remove('show')">✕</button>
+        </div>
+        <div class="rvndr-body" id="historial-elim-body"></div>
+    </div>
+</div>
+
 <!-- ══ MODAL RECLAMOS (cambios y devoluciones, desde devolucion.html) ══ -->
 <div class="rvndr-overlay" id="reclamos-modal">
     <div class="rvndr-box" style="max-width:640px">
@@ -1310,6 +1347,48 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
         </div>
     </div>
 </div>
+
+<!-- ══ CONFIRMACIÓN: ACEPTAR ELIMINACIÓN DE CUENTA (Solicitud de eliminación) ══ -->
+<div class="modal-overlay" id="confirmar-elim-cuenta-modal">
+    <div class="modal-box">
+        <div class="modal-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f43f5e" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m0 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></div>
+        <h3>¿Aceptar la Eliminación?</h3>
+        <div class="modal-actions">
+            <button class="modal-cancel" onclick="document.getElementById('confirmar-elim-cuenta-modal').classList.remove('show')">Cancelar</button>
+            <button class="modal-confirm-btn" id="confirmar-elim-cuenta-btn-si" onclick="window._confirmarEliminacionCuentaSi && window._confirmarEliminacionCuentaSi()">Sí, eliminar</button>
+        </div>
+    </div>
+</div>
+
+<!-- ══ CORTINA DESLIZABLE: VER DATOS DE USUARIO (Solicitud de eliminación) ══ -->
+<div class="elim-datos-overlay" id="elim-datos-overlay" onclick="cerrarDatosUsuarioEliminacion()"></div>
+<div class="elim-datos-slide" id="elim-datos-slide">
+    <div class="elim-datos-head">
+        <h3>Datos del usuario</h3>
+        <button class="rvndr-close" onclick="cerrarDatosUsuarioEliminacion()">✕</button>
+    </div>
+    <div class="elim-datos-body" id="elim-datos-body"></div>
+</div>
+
+<style>
+.elim-datos-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1200;
+}
+.elim-datos-overlay.show { display: block; }
+.elim-datos-slide {
+    position: fixed; top: 0; right: 0; height: 100vh; width: 100%; max-width: 420px;
+    background: var(--surface); z-index: 1201; box-shadow: -4px 0 24px rgba(0,0,0,.25);
+    transform: translateX(100%); transition: transform .28s ease; display: flex; flex-direction: column;
+}
+.elim-datos-slide.show { transform: translateX(0); }
+.elim-datos-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border-bottom: 1px solid var(--border2); flex-shrink: 0; }
+.elim-datos-head h3 { font-size: 15px; font-weight: 800; margin: 0; }
+.elim-datos-body { padding: 16px 18px; overflow-y: auto; flex: 1; }
+.elim-dato-row { display: flex; padding: 9px 0; border-bottom: 1px solid var(--border2); gap: 8px; }
+.elim-dato-row:last-child { border-bottom: none; }
+.elim-dato-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--text2); min-width: 120px; flex-shrink: 0; }
+.elim-dato-valor { font-size: 13.5px; color: var(--text); word-break: break-word; }
+</style>
 
 <!-- ══ CONFIRMACIÓN: ELIMINAR AVISO PARA SIEMPRE ══ -->
 <div class="modal-overlay" id="aviso-eliminar-modal">
@@ -11421,6 +11500,7 @@ function switchView(v) {
     if (v === 'stock') renderStockView();
     if (v === 'envios') renderEnviosView(); // 🆕 NUEVO
     if (v === 'proveedores-reg') cargarProveedoresRegistrados(); // 🆕 NUEVO
+    if (v === 'eliminaciones' && typeof window._refrescarEliminacionesPanel === 'function') window._refrescarEliminacionesPanel(); // 🆕 NUEVO
 }
 
 // ── GUÍA ──
@@ -13159,6 +13239,196 @@ function renderFechasPagoStats() {
         '<div id="fp-stats-ranking">' + _fpHtmlRanking() + '</div>'
     );
 }
+</script>
+
+<!-- ═══════════════════════════════════════════════════════════════════════
+     SOLICITUD DE ELIMINACIÓN — módulo agregado (no modifica ninguna lógica
+     existente). Lee/escribe la colección solicitudesEliminacion y el
+     historial archivado (historialEliminados) en
+     datosderevendedor_worker_COMPLETO.js. Reutiliza datos ya cargados por
+     el panel (panelGestion, vendorCache) para saber si un revendedor tiene
+     pedidos pendientes o aprobados sin resolver.
+     ═══════════════════════════════════════════════════════════════════════ -->
+<script id="eliminaciones-modulo">
+(function () {
+    'use strict';
+    var W = 'https://datosderevendedor.tuweb.workers.dev';
+    var solicitudes = [];
+    var uidAEliminar = null;
+
+    async function cargar() {
+        try {
+            var r = await fetch(W + '/api/admin/solicitudes-eliminacion');
+            var j = await r.json();
+            solicitudes = (r.ok && j && j.ok && Array.isArray(j.solicitudes)) ? j.solicitudes : [];
+        } catch (_) { solicitudes = []; }
+        pintar();
+        actualizarBadge();
+    }
+
+    function actualizarBadge() {
+        var n = solicitudes.filter(function (s) { return s.estado === 'pendiente'; }).length;
+        var badge = document.getElementById('elim-badge');
+        if (badge) { badge.textContent = n; badge.style.display = n > 0 ? 'flex' : 'none'; }
+        var cnt = document.getElementById('cnt-elim');
+        if (cnt) cnt.textContent = n;
+    }
+
+    function pedidosActivosDe(codigo) {
+        if (typeof panelGestion === 'undefined' || !Array.isArray(panelGestion)) return [];
+        var cod = String(codigo || '').toUpperCase();
+        return panelGestion.filter(function (g) { return g.codigoVendedor === cod && g.estadoReal !== 'confirmado'; });
+    }
+
+    function pintar() {
+        var wrap = document.getElementById('eliminaciones-wrap');
+        if (!wrap) return;
+        if (!solicitudes.length) {
+            wrap.innerHTML = '<div class="empty" style="padding:30px 10px"><div class="empty-icon">🗑️</div><p>No hay solicitudes de eliminación activas.</p></div>';
+            return;
+        }
+        wrap.innerHTML = solicitudes.map(renderCinta).join('');
+    }
+
+    function renderCinta(s) {
+        var vId = 'elim-sol-' + String(s.uid || '').replace(/[^a-zA-Z0-9-]/g, '_');
+        var nombre = [s.nombre, s.apellido].filter(Boolean).join(' ') || (typeof vendorLabel === 'function' ? vendorLabel(s.codigoVendedor) : '') || 'Revendedor';
+        var pedidosActivos = pedidosActivosDe(s.codigoVendedor);
+        var fechaSol = s.fechaSolicitud ? new Date(Number(s.fechaSolicitud)).toLocaleDateString('es-AR') : '—';
+        var fechaProg = s.fechaProgramadaEliminacion ? new Date(Number(s.fechaProgramadaEliminacion)).toLocaleDateString('es-AR') : '—';
+        var estadoChip = s.estado === 'aprobada'
+            ? '<span class="status-chip s-lista">Aprobada — se eliminará el ' + fechaProg + '</span>'
+            : '<span class="status-chip s-espera">Pendiente de revisión · programada para el ' + fechaProg + '</span>';
+        var pedidosHtml = pedidosActivos.length
+            ? pedidosActivos.map(function (g) { return renderPedidoConsultar(g, nombre); }).join('')
+            : '<div style="padding:8px 0;color:var(--text2);font-size:12px">Sin pedidos pendientes ni aprobados — puede eliminarse sin inconvenientes.</div>';
+        return '<div class="ribbon" id="' + vId + '" style="margin-bottom:10px">' +
+            '<div class="ribbon-head" onclick="toggleRibbonEl(\'' + vId + '\')">' +
+                '<div class="ribbon-main"><div class="vendor-avatar" style="width:30px;height:30px;font-size:12px;margin:0">' + initials(nombre) + '</div>' +
+                '<span class="r-name">' + esc(nombre) + '</span>' +
+                '<span class="r-code">' + esc(s.codigoVendedor || '—') + ' · Solicitado el ' + fechaSol + '</span></div>' +
+                '<svg class="r-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>' +
+            '</div>' +
+            '<div class="ribbon-body"><div class="ribbon-inner">' +
+                '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">' + estadoChip + '</div>' +
+                '<button class="btn-act" style="width:100%;justify-content:center;margin-bottom:10px" onclick="event.stopPropagation();verDatosUsuarioEliminacion(\'' + s.uid + '\')">Ver datos de usuario</button>' +
+                '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--text2);margin-bottom:6px">Pedidos pendientes / aprobados</div>' +
+                pedidosHtml +
+                (s.estado !== 'aprobada'
+                    ? '<button class="btn-act btn-wa-enviar" style="width:100%;justify-content:center;margin-top:12px;background:#f43f5e;color:#fff" onclick="event.stopPropagation();abrirConfirmarEliminacionCuenta(\'' + s.uid + '\')">Aceptar Eliminación</button>'
+                    : '') +
+            '</div></div>' +
+        '</div>';
+    }
+
+    function renderPedidoConsultar(g, nombreVendedor) {
+        var rowId = 'elim-ped-' + String(g.pedidoId || g.docId || '').replace(/[^a-zA-Z0-9-]/g, '_');
+        var clienteNombre = [(g.cliente && g.cliente.nombre), (g.cliente && g.cliente.apellido)].filter(Boolean).join(' ') || 'Cliente';
+        var clienteTel = String((g.cliente && g.cliente.telefono) || '').replace(/\D/g, '');
+        var wa = typeof _normalizarWhatsappArgentino === 'function' ? _normalizarWhatsappArgentino(clienteTel) : '';
+        var estadoTxt = g.estadoReal === 'aprobado' ? 'aprobado' : 'pendiente';
+        var btnConsultar = wa
+            ? '<button class="btn-act" style="padding:6px 10px;font-size:11.5px;flex-shrink:0" onclick="event.stopPropagation();consultarClientePorEliminacion(\'' + wa + '\',' + JSON.stringify(clienteNombre) + ',\'' + estadoTxt + '\',' + JSON.stringify(nombreVendedor) + ')">Consultar</button>'
+            : '<span style="font-size:11px;color:var(--text2);flex-shrink:0">Sin WhatsApp</span>';
+        return '<div id="' + rowId + '" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--border2)">' +
+            '<div style="min-width:0">' +
+                '<div style="font-size:12.5px;font-weight:700">' + esc(clienteNombre) + '</div>' +
+                '<div style="font-size:11px;color:var(--text2)">' + (g.numeroPedido ? 'Pedido Nº ' + esc(String(g.numeroPedido)) : 'Pedido ' + esc(String(g.pedidoId || '—').slice(-8).toUpperCase())) + ' · ' + money(g.total) + ' · ' + estadoTxt + '</div>' +
+            '</div>' + btnConsultar +
+        '</div>';
+    }
+
+    // Mensaje al CLIENTE del revendedor — saludo con un único emoji, sin
+    // ningún otro emoji en el resto del texto (pedido explícito).
+    window.consultarClientePorEliminacion = function (wa, nombreCliente, estadoTxt, nombreVendedor) {
+        var mensaje = 'Hola ' + nombreCliente + ' 👋\n\nTe escribimos porque tenés un pedido ' + estadoTxt + ' hecho a ' + nombreVendedor + '. ¿Ya llegaste a abonar alguna seña de los productos?';
+        window.open('https://api.whatsapp.com/send/?phone=' + wa + '&text=' + encodeURIComponent(mensaje), '_blank');
+    };
+
+    window.verDatosUsuarioEliminacion = async function (uid) {
+        var body = document.getElementById('elim-datos-body');
+        body.innerHTML = '<div class="loader"><div class="spin"></div><p>Cargando datos...</p></div>';
+        document.getElementById('elim-datos-overlay').classList.add('show');
+        document.getElementById('elim-datos-slide').classList.add('show');
+        try {
+            var r = await fetch(W + '/api/admin/perfil-completo?uid=' + encodeURIComponent(uid));
+            var j = await r.json();
+            if (!r.ok || !j.ok || !j.perfil) { body.innerHTML = '<div style="padding:10px;color:var(--text2);font-size:13px">No se pudieron cargar los datos.</div>'; return; }
+            var d = j.perfil;
+            var campos = [
+                ['Nombre', d.nombre], ['Apellido', d.apellido], ['Email', d.email],
+                ['WhatsApp', d.whatsappRevendedor], ['CUIT', d.cuitRevendedor || d.cuit],
+                ['Código de vendedor', d.codigoVendedor], ['Provincia', d.provincia], ['Ciudad', d.ciudad],
+                ['Código postal', d.codigoPostal], ['Dirección', d.direccion],
+            ];
+            body.innerHTML = campos.map(function (c) {
+                return '<div class="elim-dato-row"><span class="elim-dato-label">' + esc(c[0]) + '</span><span class="elim-dato-valor">' + esc(c[1] || '—') + '</span></div>';
+            }).join('');
+        } catch (e) {
+            body.innerHTML = '<div style="padding:10px;color:var(--text2);font-size:13px">Error de conexión al cargar los datos.</div>';
+        }
+    };
+
+    window.cerrarDatosUsuarioEliminacion = function () {
+        document.getElementById('elim-datos-overlay').classList.remove('show');
+        document.getElementById('elim-datos-slide').classList.remove('show');
+    };
+
+    window.abrirConfirmarEliminacionCuenta = function (uid) {
+        uidAEliminar = uid;
+        document.getElementById('confirmar-elim-cuenta-modal').classList.add('show');
+    };
+    window._confirmarEliminacionCuentaSi = async function () {
+        if (!uidAEliminar) return;
+        var btn = document.getElementById('confirmar-elim-cuenta-btn-si');
+        var original = btn.textContent;
+        btn.disabled = true; btn.textContent = 'Confirmando...';
+        try {
+            await fetch(W + '/api/admin/confirmar-eliminacion-cuenta', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ uid: uidAEliminar })
+            });
+        } catch (_) {}
+        btn.disabled = false; btn.textContent = original;
+        document.getElementById('confirmar-elim-cuenta-modal').classList.remove('show');
+        uidAEliminar = null;
+        cargar();
+    };
+
+    // ── Historial de Cuentas Eliminadas ──
+    window.abrirHistorialEliminados = async function () {
+        var modal = document.getElementById('historial-elim-modal');
+        if (!modal) return;
+        modal.classList.add('show');
+        var body = document.getElementById('historial-elim-body');
+        body.innerHTML = '<div class="loader"><div class="spin"></div><p>Cargando historial...</p></div>';
+        var historial = [];
+        try {
+            var r = await fetch(W + '/api/admin/historial-eliminados');
+            var j = await r.json();
+            historial = (r.ok && j && j.ok && Array.isArray(j.historial)) ? j.historial : [];
+        } catch (_) { historial = []; }
+        if (!historial.length) {
+            body.innerHTML = '<div class="empty" style="padding:24px 10px"><div class="empty-icon">🗂️</div><p>Todavía no hay cuentas archivadas.</p></div>';
+            return;
+        }
+        body.innerHTML = historial.map(function (h) {
+            var nombre = [h.nombre, h.apellido].filter(Boolean).join(' ') || h.codigoVendedor || 'Revendedor';
+            var fecha = h.fechaEliminacion ? new Date(Number(h.fechaEliminacion)).toLocaleDateString('es-AR') : '—';
+            return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--border2)">' +
+                '<div><div style="font-size:13px;font-weight:700">' + esc(nombre) + '</div>' +
+                '<div style="font-size:11px;color:var(--text2)">' + esc(h.codigoVendedor || '—') + ' · Eliminada el ' + fecha + '</div></div>' +
+                '<span class="r-code">' + (h.cantidadPedidos != null ? h.cantidadPedidos + ' pedidos' : '—') + '</span>' +
+            '</div>';
+        }).join('');
+    };
+
+    window._refrescarEliminacionesPanel = cargar;
+
+    // Primera carga silenciosa al iniciar el panel (para que el badge del
+    // sidebar ya muestre el número correcto sin tener que entrar a la vista).
+    window.addEventListener('load', function () { setTimeout(cargar, 1200); });
+})();
 </script>
 
 </body>
