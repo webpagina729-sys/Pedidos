@@ -2367,6 +2367,8 @@ let _autoRefreshPedidosTimer = null; // 🔧 NUEVO: ver loadData() — refresco 
 let CLIENTES_TODOS = [];   // clientes de TODOS los revendedores (workerwebcliente /clientes)
 let REVENDEDORES_TODOS = []; // 🔧 NUEVO: TODOS los revendedores registrados (usuarios), tengan pedidos o no
 let COMUNIDAD_INVITADOS = {}; // 🆕 codigoVendedor -> fechaISO en que se lo invitó a la comunidad de WhatsApp (ver "Nuevos Usuarios" en Info Rvndr)
+let SEGUIMIENTO_ENVIADOS = {}; // 🆕 codigoVendedor -> fechaISO del último mensaje de "Flecha de Envío" (ver lista general de Info Rvndr)
+let MENSAJE_SEGUIMIENTO = ''; // 🆕 texto editable del mensaje de seguimiento (se usa desde el 2do envío a cada revendedor)
 
 // ═══════════════════════════════════════════════════════════
 // UTILIDADES
@@ -3150,7 +3152,7 @@ async function loadData() {
     const enviosWrap = document.getElementById('envios-wrap');
     if (enviosWrap) enviosWrap.innerHTML = '<div class="loader"><div class="spin"></div><p>Cargando envíos...</p></div>';
 
-    const [pedidosRes, panelRes, rankRes, estadosRes, clientesRes, revendedoresRes, pedidosStockRes, carritosStockRes, sociedadesRes, comunidadInvitadosRes] = await Promise.all([
+    const [pedidosRes, panelRes, rankRes, estadosRes, clientesRes, revendedoresRes, pedidosStockRes, carritosStockRes, sociedadesRes, comunidadInvitadosRes, seguimientoEnviadosRes, mensajeSeguimientoRes] = await Promise.all([
         fetchJson(WORKER_PAGOS + '/api/pedidos'),
         fetchJson(WORKER_PAGOS + '/api/panel-gestion'),
         fetchJson(WORKER_PAGOS + '/api/ranking'),
@@ -3192,6 +3194,14 @@ async function loadData() {
         // bloqueante: si falla, se asume que nadie fue marcado todavía (se
         // ve más gente en "Nuevos Usuarios" de la cuenta, nunca menos).
         fetchJson(WORKER_ESTADOS + '/api/comunidad-invitados', { headers: { 'X-Panel-Admin-Key': PANEL_ADMIN_KEY } }).catch(() => null),
+        // 🆕 NUEVO: fecha del último mensaje de "Flecha de Envío" enviado a
+        // cada revendedor inactivo. No bloqueante: si falla, se asume que
+        // nunca se le envió nada (el ícono se ve más, nunca menos).
+        fetchJson(WORKER_ESTADOS + '/api/seguimiento-enviados', { headers: { 'X-Panel-Admin-Key': PANEL_ADMIN_KEY } }).catch(() => null),
+        // 🆕 NUEVO: texto editable del mensaje de seguimiento (desde el 2do
+        // envío). No bloqueante: si falla, queda vacío y se usa el mensaje
+        // fijo de respaldo.
+        fetchJson(WORKER_ESTADOS + '/api/mensaje-seguimiento', { headers: { 'X-Panel-Admin-Key': PANEL_ADMIN_KEY } }).catch(() => null),
         // Los dos catálogos de precios (preciosmayoristasrevendedores y
         // restoprecios) deben estar cargados ANTES de calcular nada: con
         // ellos se quitan los productos que ya no existen en el catálogo.
@@ -3262,6 +3272,8 @@ async function loadData() {
     CLIENTES_TODOS      = (clientesRes && clientesRes.ok && Array.isArray(clientesRes.clientes)) ? clientesRes.clientes : [];
     REVENDEDORES_TODOS  = (revendedoresRes && revendedoresRes.ok && Array.isArray(revendedoresRes.revendedores)) ? revendedoresRes.revendedores : [];
     COMUNIDAD_INVITADOS = (comunidadInvitadosRes && comunidadInvitadosRes.ok && typeof comunidadInvitadosRes.invitados === 'object' && comunidadInvitadosRes.invitados) || {};
+    SEGUIMIENTO_ENVIADOS = (seguimientoEnviadosRes && seguimientoEnviadosRes.ok && typeof seguimientoEnviadosRes.enviados === 'object' && seguimientoEnviadosRes.enviados) || {};
+    MENSAJE_SEGUIMIENTO = (mensajeSeguimientoRes && mensajeSeguimientoRes.ok && typeof mensajeSeguimientoRes.texto === 'string') ? mensajeSeguimientoRes.texto : '';
     // 🔧 NUEVO: workerpagos (usado por resolveVendor/vendorCache) nunca
     // devolvió sexo/provincia/ciudad/codigoPostal/cuitRevendedor/
     // fechaNacimiento/legalAceptacionId/fechaAceptacionLegales/
@@ -8250,16 +8262,75 @@ function tiene9DiasSinActividad(codigo) {
     return (Date.now() - ultimaActividadVendedor(codigo)) > 9 * 24 * 60 * 60 * 1000;
 }
 
+// 🆕 El ícono se debe ver si hay 9+ días sin actividad Y (nunca se le
+// envió un seguimiento, o el último envío fue hace más de 9 días) — así
+// desaparece apenas se envía y vuelve a aparecer a los 9 días si sigue
+// inactivo.
+function debeMostrarFlechaSeguimiento(codigo) {
+    if (!tiene9DiasSinActividad(codigo)) return false;
+    const key = String(codigo || '').toUpperCase();
+    const fechaEnvio = SEGUIMIENTO_ENVIADOS[key];
+    if (!fechaEnvio) return true;
+    const ms = Date.parse(fechaEnvio) || 0;
+    return (Date.now() - ms) > 9 * 24 * 60 * 60 * 1000;
+}
+
+// 🆕 Mensaje fijo de reactivación — SIEMPRE es el primer mensaje que
+// recibe cada revendedor (ver enviarMensajeReactivacion()).
+const MENSAJE_SEGUIMIENTO_DEFAULT = '¡Hola {nombre}! ¿Cómo andás? 😊\n\nTe escribo porque nos interesa que arranques bien. La idea no es que pruebes un día y lo dejes, sino que esto se convierta en un ingreso tuyo de verdad.\n\nEl primer paso es armar tu tienda:\n• Copiá tu código en "Perfil" (cinta negra)\n• Tocá "Mi tienda", ingresá con el código y completá tus datos\n• En "Guía Rápida" › "Ver Tutorial" aprendés en pocos minutos a configurar tu ganancia\n• Elegís una categoría y la aplicás\n\nTu tienda lista para comenzar a generar tus propios ingresos! \n\nCualquier consulta, contá conmigo 🤝\nMuchas Gracias {nombre}!';
+
 // 🆕 Ícono "Flecha de Envío" verde (lista general de Info Rvndr, al lado
 // del nombre) — mensaje de reactivación para revendedores con 9+ días sin
-// actividad. Mismo patrón que invitarComunidad()/enviarRegalo().
+// actividad. Mismo patrón que invitarComunidad()/enviarRegalo(). El
+// PRIMER envío a cada revendedor siempre usa MENSAJE_SEGUIMIENTO_DEFAULT;
+// desde el 2do envío en adelante usa el texto editable guardado en
+// MENSAJE_SEGUIMIENTO (si todavía está vacío, sigue usando el fijo).
 function enviarMensajeReactivacion(codigo) {
     const wa = vendorWa(codigo);
     if (!wa) { toast('Este revendedor no tiene WhatsApp registrado', 'err'); return; }
     const info = vendorCache[(codigo || '').toUpperCase()] || {};
     const nombre = info.nombre || vendorLabel(codigo);
-    const msg = `¡Hola ${nombre}! ¿Cómo andás? 😊\n\nTe escribo porque nos interesa que arranques bien. La idea no es que pruebes un día y lo dejes, sino que esto se convierta en un ingreso tuyo de verdad.\n\nEl primer paso es armar tu tienda:\n• Copiá tu código en "Perfil" (cinta negra)\n• Tocá "Mi tienda", ingresá con el código y completá tus datos\n• En "Guía Rápida" › "Ver Tutorial" aprendés en pocos minutos a configurar tu ganancia\n• Elegís una categoría y la aplicás\n\nTu tienda lista para comenzar a generar tus propios ingresos! \n\nCualquier consulta, contá conmigo 🤝\nMuchas Gracias ${nombre}!`;
+    const key = String(codigo || '').toUpperCase();
+    const esPrimerEnvio = !SEGUIMIENTO_ENVIADOS[key];
+    const plantilla = (esPrimerEnvio || !MENSAJE_SEGUIMIENTO.trim()) ? MENSAJE_SEGUIMIENTO_DEFAULT : MENSAJE_SEGUIMIENTO;
+    const msg = plantilla.split('[nombre]').join(nombre).split('{nombre}').join(nombre);
     window.open(`https://api.whatsapp.com/send/?phone=${wa}&text=${encodeURIComponent(msg)}`, '_blank');
+    _marcarSeguimientoEnviado(codigo);
+}
+
+async function _marcarSeguimientoEnviado(codigo) {
+    const key = String(codigo || '').toUpperCase();
+    if (!key) return;
+    const actualizado = Object.assign({}, SEGUIMIENTO_ENVIADOS, { [key]: new Date().toISOString() });
+    const res = await fetchJson(WORKER_ESTADOS + '/api/seguimiento-enviados', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
+        body: JSON.stringify({ enviados: actualizado })
+    }).catch(() => null);
+    if (!(res && res.ok)) { toast('Se abrió WhatsApp, pero no se pudo registrar el envío — puede seguir mostrando la flecha', 'err'); return; }
+    SEGUIMIENTO_ENVIADOS = actualizado;
+    const wrapLista = document.getElementById('rvndr-lista-wrap');
+    if (wrapLista) renderRvndrLista(document.getElementById('rvndr-search-input')?.value || '');
+}
+
+// 🆕 Botón "Guardar" del textarea de mensaje de seguimiento (entre el
+// buscador y la lista general de Info Rvndr).
+async function guardarMensajeSeguimiento() {
+    const ta = document.getElementById('rvndr-msg-seguimiento');
+    const btn = document.getElementById('rvndr-msg-seguimiento-guardar');
+    if (!ta) return;
+    const texto = ta.value;
+    if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+    const res = await fetchJson(WORKER_ESTADOS + '/api/mensaje-seguimiento', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
+        body: JSON.stringify({ texto })
+    }).catch(() => null);
+    if (res && res.ok) {
+        MENSAJE_SEGUIMIENTO = texto;
+        toast('Mensaje guardado', true);
+    } else {
+        toast('No se pudo guardar — intentá de nuevo', 'err');
+    }
+    if (btn) { btn.disabled = false; btn.textContent = 'Guardar'; }
 }
 
 // 🆕 Botón "Invitar a la comunidad" (cinta de cada revendedor, debajo de
@@ -11223,6 +11294,10 @@ function renderRvndrShell() {
     <div id="usuarios-pendientes-wrap" style="display:none;margin-bottom:14px"></div>`;
 
     html += `<input class="rvndr-search" id="rvndr-search-input" placeholder="Buscar revendedor por nombre o apellido..." autocomplete="off"/>
+        <div style="margin-bottom:14px">
+            <textarea class="rvndr-search" id="rvndr-msg-seguimiento" rows="3" style="margin-bottom:6px;resize:vertical;min-height:52px" placeholder="Mensaje de seguimiento (desde el 2do envío a cada revendedor) — usá [nombre] donde quieras su nombre...">${esc(MENSAJE_SEGUIMIENTO)}</textarea>
+            <button class="btn-head" id="rvndr-msg-seguimiento-guardar" style="width:100%;justify-content:center" onclick="guardarMensajeSeguimiento()">Guardar mensaje de seguimiento</button>
+        </div>
         <div id="rvndr-lista-wrap"></div>`;
 
     body.innerHTML = html;
@@ -11280,7 +11355,7 @@ function renderRvndrLista(filter) {
                 <div class="ribbon-main">
                     ${avatarHtml(nombre, v.codigo, 32, 12, 'podium-avatar')}
                     <div style="min-width:0">
-                        <div class="r-name">${esc(nombre)}${tiene9DiasSinActividad(v.codigo) ? `<span onclick="event.stopPropagation();enviarMensajeReactivacion('${v.codigo}')" title="9+ días sin actividad — enviar mensaje" style="display:inline-flex;align-items:center;vertical-align:-3px;margin:0 4px;cursor:pointer">${ICO_FLECHA_ENVIO_VERDE}</span>` : ''}</div>
+                        <div class="r-name">${esc(nombre)}${debeMostrarFlechaSeguimiento(v.codigo) ? `<span onclick="event.stopPropagation();enviarMensajeReactivacion('${v.codigo}')" title="9+ días sin actividad — enviar mensaje" style="display:inline-flex;align-items:center;vertical-align:-3px;margin:0 4px;cursor:pointer">${ICO_FLECHA_ENVIO_VERDE}</span>` : ''}</div>
                         <div class="r-code" style="display:none">${esc(v.codigo)}</div>
                         <div class="r-afil-slot" style="margin-top:3px;line-height:1"></div>
                     </div>
