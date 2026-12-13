@@ -568,6 +568,14 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
        cada uno en particular. */
     transform: scale(.88); opacity: 0; transition: transform .2s cubic-bezier(.34,1.26,.64,1), opacity .15s ease; }
 .modal-overlay.show .modal-box { transform: scale(1); opacity: 1; }
+/* 🆕 NUEVO: lightbox compacto para fotos de perfil — se abre con un clic
+   sobre cualquier avatar que tenga foto (ver avatarHtml()), en TODO el
+   panel. Reutiliza el mismo patrón .modal-overlay/.show de arriba, sin
+   tocar ninguna de esas reglas. */
+.foto-perfil-lightbox-box { background:transparent; max-width:320px; width:100%; display:flex; flex-direction:column; align-items:center; gap:10px; transform:scale(.88); opacity:0; transition:transform .2s cubic-bezier(.34,1.26,.64,1), opacity .15s ease; }
+.modal-overlay.show .foto-perfil-lightbox-box { transform:scale(1); opacity:1; }
+.foto-perfil-lightbox-box img { width:100%; max-width:260px; aspect-ratio:1/1; object-fit:cover; border-radius:16px; box-shadow: var(--shadow-lg); }
+.foto-perfil-lightbox-box button { background:var(--surface); border:1px solid var(--border2); color:var(--text); border-radius:9px; padding:8px 16px; font-size:12.5px; font-weight:700; font-family:inherit; cursor:pointer; }
 .modal-icon { width:44px; height:44px; border-radius:50%; background: var(--red-pale); display:flex; align-items:center; justify-content:center; margin: 0 auto 14px; }
 .modal-box h3 { font-size:16px; font-weight:800; margin-bottom:8px; }
 .modal-box p { font-size:12.5px; color:var(--text2); margin-bottom:20px; }
@@ -1292,6 +1300,16 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
             <button class="rvndr-close" onclick="document.getElementById('historial-elim-modal').classList.remove('show')">✕</button>
         </div>
         <div class="rvndr-body" id="historial-elim-body"></div>
+    </div>
+</div>
+
+<!-- 🆕 NUEVO: lightbox compacto de foto de perfil — compartido por TODAS
+     las listas del panel (Pedidos, Ranking, estadísticas, InfoRvndr,
+     Nuevos, sociedades). Se abre vía abrirFotoPerfilLightbox(url). -->
+<div class="modal-overlay" id="fotoPerfilLightbox">
+    <div class="foto-perfil-lightbox-box">
+        <img id="fotoPerfilLightboxImg" src="" alt="">
+        <button onclick="cerrarFotoPerfilLightbox()">Cerrar</button>
     </div>
 </div>
 
@@ -2485,6 +2503,39 @@ function pedirTextoModal(mensaje, opciones = {}) {
 }
 function money(n) { return '$' + Math.round(Number(n)||0).toLocaleString('es-AR'); }
 function initials(name) { return (name||'?').trim().charAt(0).toUpperCase() || '?'; }
+
+// 🆕 NUEVO: helper único para todos los avatares de vendedor del panel —
+// si vendorCache ya tiene fotoPerfil para ese código, se muestra la foto
+// (clickeable, abre el modal flotante #fotoPerfilLightbox); si no, se
+// mantiene EXACTAMENTE el mismo círculo con inicial de siempre. Reemplaza
+// los ~15 lugares que antes armaban "<div class='vendor-avatar'>...${initials(nombre)}</div>"
+// a mano, sin cambiar ningún tamaño/estilo existente.
+function avatarHtml(nombre, codigo, sizePx, fontPx, claseBase, margin) {
+    sizePx = sizePx || 28; fontPx = fontPx || 11; claseBase = claseBase || 'vendor-avatar';
+    // margin === null → no se fuerza margin inline, queda el margin por
+    // default de la clase CSS (caso .podium-avatar del podio, que se
+    // centra con "margin:0 auto 10px" propio). En todos los demás casos
+    // (la mayoría) se mantiene "margin:0", igual que antes.
+    const marginCss = margin === null ? '' : 'margin:' + (margin !== undefined ? margin : '0') + ';';
+    const info = (codigo && typeof vendorCache !== 'undefined') ? vendorCache[(codigo || '').toUpperCase()] : null;
+    const foto = info && info.fotoPerfil;
+    if (foto) {
+        return '<img src="' + esc(foto) + '" alt="" style="width:' + sizePx + 'px;height:' + sizePx + 'px;' + marginCss + 'border-radius:50%;object-fit:cover;flex-shrink:0;cursor:pointer;border:1px solid var(--border2, rgba(0,0,0,.1))" '
+            + 'onclick="event.stopPropagation();abrirFotoPerfilLightbox(\'' + esc(foto).replace(/'/g, "&#39;") + '\')">';
+    }
+    return '<div class="' + claseBase + '" style="width:' + sizePx + 'px;height:' + sizePx + 'px;font-size:' + fontPx + 'px;' + marginCss + '">' + initials(nombre) + '</div>';
+}
+function abrirFotoPerfilLightbox(url) {
+    const overlay = document.getElementById('fotoPerfilLightbox');
+    const img = document.getElementById('fotoPerfilLightboxImg');
+    if (!overlay || !img) return;
+    img.src = url;
+    overlay.classList.add('show');
+}
+function cerrarFotoPerfilLightbox() {
+    const overlay = document.getElementById('fotoPerfilLightbox');
+    if (overlay) overlay.classList.remove('show');
+}
 
 function lsGetLista() { try { return JSON.parse(localStorage.getItem(L_KEY) || '{}'); } catch(_) { return {}; } }
 function lsSetLista(o) { localStorage.setItem(L_KEY, JSON.stringify(o)); }
@@ -4193,7 +4244,7 @@ function renderRevendedoresAnidados(gsDelEstado, estado, contenidoFn, footerFn, 
         return `<div class="ribbon" id="${vId}" style="margin-bottom:8px">
             <div class="ribbon-head" onclick="toggleRibbonEl('${vId}')">
                 <div class="ribbon-main">
-                    <div class="vendor-avatar" style="width:28px;height:28px;font-size:11px;margin:0">${initials(nombre)}</div>
+                    ${avatarHtml(nombre, codigo)}
                     <span class="r-name">${esc(nombre)}</span>
                 </div>
                 <div class="ribbon-meta">
@@ -4304,7 +4355,7 @@ function renderRevendedoresAnidados(gsDelEstado, estado, contenidoFn, footerFn, 
         htmlPartes.push(`<div class="ribbon" id="${socId}" style="margin-bottom:8px;border-color:var(--blue)">
             <div class="ribbon-head" onclick="toggleRibbonEl('${socId}')">
                 <div class="ribbon-main">
-                    <div class="vendor-avatar" style="width:28px;height:28px;font-size:11px;margin:0;background:var(--blue);color:#fff">${initials(soc.creadorNombre || '')}</div>
+                    ${avatarHtml(soc.creadorNombre || '', soc.creadorCodigo, 28, 11, 'vendor-avatar').replace('margin:0', 'margin:0;background:var(--blue);color:#fff')}
                     <span class="r-name">${esc(soc.creadorNombre || 'Sociedad')}</span>
                     <span style="background:var(--blue);color:#fff;font-size:10px;font-weight:800;padding:2px 8px;border-radius:20px;line-height:1.5;letter-spacing:.03em;margin-left:6px">SOCIEDAD</span>
                     <span style="font-size:10px;color:var(--text-light);font-weight:600;margin-left:6px">${esc(socCatLabel)}</span>
@@ -5287,7 +5338,7 @@ function renderSeccionLista(key, titulo, gs, sub, renderFn) {
             return `<div class="ribbon" id="${vId}" style="margin-bottom:8px">
                 <div class="ribbon-head" onclick="toggleRibbonEl('${vId}')">
                     <div class="ribbon-main">
-                        <div class="vendor-avatar" style="width:28px;height:28px;font-size:11px;margin:0">${initials(nombre)}</div>
+                        ${avatarHtml(nombre, codigo)}
                         <span class="r-name">${esc(nombre)}</span>
                         <span class="r-code">${gsV.length} pedido${gsV.length!==1?'s':''}</span>
                     </div>
@@ -5451,7 +5502,7 @@ function renderSeccionEnviarPedidos(paraEjecutar) {
 
             return `<div class="ribbon" id="${vId}" style="margin-bottom:8px">
                 <div class="ribbon-head" onclick="toggleRibbonEl('${vId}')">
-                    <div class="ribbon-main"><div class="vendor-avatar" style="width:28px;height:28px;font-size:11px;margin:0">${initials(nombre)}</div><span class="r-name">${esc(nombre)}</span><span class="r-code">${gsV.length} pedido${gsV.length!==1?'s':''}</span></div>
+                    <div class="ribbon-main">${avatarHtml(nombre, codigo)}<span class="r-name">${esc(nombre)}</span><span class="r-code">${gsV.length} pedido${gsV.length!==1?'s':''}</span></div>
                     <svg class="r-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
                 </div>
                 <div class="ribbon-body"><div class="ribbon-inner">${subcintas}</div></div>
@@ -5579,7 +5630,7 @@ function renderCuerpoPedidosRealizados(gs) {
         }).join('');
         return `<div class="ribbon" id="${vId}" style="margin-bottom:8px">
             <div class="ribbon-head" onclick="toggleRibbonEl('${vId}')">
-                <div class="ribbon-main"><div class="vendor-avatar" style="width:28px;height:28px;font-size:11px;margin:0">${initials(nombre)}</div><span class="r-name">${esc(nombre)}</span><span class="r-code">${gsV.length} pedido${gsV.length!==1?'s':''}</span></div>
+                <div class="ribbon-main">${avatarHtml(nombre, codigo)}<span class="r-name">${esc(nombre)}</span><span class="r-code">${gsV.length} pedido${gsV.length!==1?'s':''}</span></div>
                 <svg class="r-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
             </div>
             <div class="ribbon-body"><div class="ribbon-inner">${subcintas}</div></div>
@@ -8140,7 +8191,7 @@ function renderRevmesView() {
             const wa = vendorWa(v.codigo);
             html += `<div class="podium-card ${posClass[i]}">
                 <div class="podium-medal">${medals[i]}</div>
-                <div class="podium-avatar">${initials(nombre)}</div>
+                ${avatarHtml(nombre, v.codigo, 56, 20, 'podium-avatar', null)}
                 <div class="podium-name">${esc(nombre)}</div>
                 <div class="podium-code">${esc(v.codigo)}</div>
                 <div class="podium-stat">${money(v.ganancia)}</div>
@@ -10914,7 +10965,7 @@ function renderNuevosUsuarios() {
         return `<div class="ribbon" style="margin-bottom:8px">
             <div class="ribbon-head" style="cursor:default">
                 <div class="ribbon-main">
-                    <div class="podium-avatar" style="margin:0;width:32px;height:32px;font-size:12px">${initials(nombre)}</div>
+                    ${avatarHtml(nombre, codigo, 32, 12, 'podium-avatar')}
                     <div style="min-width:0">
                         <div class="r-name" style="display:flex;align-items:center;gap:6px">
                             <span style="overflow:hidden;text-overflow:ellipsis">${esc(nombre)}</span>
@@ -11083,7 +11134,7 @@ function renderRvndrLista(filter) {
         return `<div class="ribbon" style="margin-bottom:8px">
             <div class="ribbon-head" onclick="toggleRvndrExpand('${v.codigo}')" style="cursor:pointer">
                 <div class="ribbon-main">
-                    <div class="podium-avatar" style="margin:0;width:32px;height:32px;font-size:12px">${initials(nombre)}</div>
+                    ${avatarHtml(nombre, v.codigo, 32, 12, 'podium-avatar')}
                     <div style="min-width:0">
                         <div class="r-name">${esc(nombre)}</div>
                         <div class="r-code" style="display:none">${esc(v.codigo)}</div>
@@ -11153,7 +11204,7 @@ function abrirRvndrMasInfo(codigo) {
 
     let html = `
         <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px">
-            <div class="podium-avatar" style="margin:0;width:48px;height:48px;font-size:18px">${initials(nombre)}</div>
+            ${avatarHtml(nombre, codigo, 48, 18, 'podium-avatar')}
             <div><div style="font-weight:800;font-size:16px">${esc(nombre)}</div><div style="font-size:11.5px;color:var(--blue);font-weight:700">${esc(codigo)}</div></div>
         </div>
 
@@ -13304,7 +13355,7 @@ function renderFechasPagoStats() {
             : '<div style="padding:8px 0;color:var(--text2);font-size:12px">Sin pedidos pendientes ni aprobados — puede eliminarse sin inconvenientes.</div>';
         return '<div class="ribbon" id="' + vId + '" style="margin-bottom:10px">' +
             '<div class="ribbon-head" onclick="toggleRibbonEl(\'' + vId + '\')">' +
-                '<div class="ribbon-main"><div class="vendor-avatar" style="width:30px;height:30px;font-size:12px;margin:0">' + initials(nombre) + '</div>' +
+                '<div class="ribbon-main">' + avatarHtml(nombre, s.codigoVendedor, 30, 12, 'vendor-avatar') +
                 '<span class="r-name">' + esc(nombre) + '</span>' +
                 '<span class="r-code">' + esc(s.codigoVendedor || '—') + ' · Solicitado el ' + fechaSol + '</span></div>' +
                 '<svg class="r-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>' +
