@@ -4439,6 +4439,9 @@ const ICO_CHART_BAR = '<svg width="13" height="13" viewBox="0 0 24 24" fill="non
 // 🆕 Tacho de basura compacto (solo trazo rojo, sin fondo) — botón "Eliminar"
 // al lado del nombre en "Nuevos Usuarios" (ver renderNuevosUsuarios()).
 const ICO_ELIMINAR_NUEVO_USUARIO = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f43f5e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
+// 🆕 "Flecha de Envío" verde — 9+ días sin actividad en la lista general de
+// Info Rvndr (ver tiene9DiasSinActividad()/enviarMensajeReactivacion()).
+const ICO_FLECHA_ENVIO_VERDE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>';
 const ICO_PAQUETE = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:3px;display:inline-block"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>';
 const ICO_MONEDA = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:3px;display:inline-block"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>';
 const ICO_MAIL = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:3px;display:inline-block"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>';
@@ -8231,6 +8234,34 @@ function enviarRegalo(codigo) {
     window.open(`https://api.whatsapp.com/send/?phone=${wa}&text=${encodeURIComponent(msg)}`, '_blank');
 }
 
+// 🆕 Última actividad de un revendedor = fecha del pedido más reciente que
+// tenga en panelGestion (mismo criterio que ya usa
+// actividadRevendedoresPorPeriodo() más abajo). Sin pedidos nunca = 0, así
+// que siempre cuenta como "sin actividad" hasta su primera venta.
+function ultimaActividadVendedor(codigo) {
+    const cod = String(codigo || '').toUpperCase();
+    let max = 0;
+    panelGestion.forEach(g => {
+        if (g.codigoVendedor === cod) { const f = Number(g.fecha) || 0; if (f > max) max = f; }
+    });
+    return max;
+}
+function tiene9DiasSinActividad(codigo) {
+    return (Date.now() - ultimaActividadVendedor(codigo)) > 9 * 24 * 60 * 60 * 1000;
+}
+
+// 🆕 Ícono "Flecha de Envío" verde (lista general de Info Rvndr, al lado
+// del nombre) — mensaje de reactivación para revendedores con 9+ días sin
+// actividad. Mismo patrón que invitarComunidad()/enviarRegalo().
+function enviarMensajeReactivacion(codigo) {
+    const wa = vendorWa(codigo);
+    if (!wa) { toast('Este revendedor no tiene WhatsApp registrado', 'err'); return; }
+    const info = vendorCache[(codigo || '').toUpperCase()] || {};
+    const nombre = info.nombre || vendorLabel(codigo);
+    const msg = `¡Hola ${nombre}! ¿Cómo andás? 😊\nTe escribo porque nos interesa que arranques bien. La idea no es que pruebes un día y lo dejes, sino que esto se convierta en un ingreso tuyo de verdad.\nEl primer paso es armar tu tienda:\n• Copiá tu código en "Perfil" (cinta negra)\n• Tocá "Mi tienda", ingresá con el código y completá tus datos\n• En "Guía Rápida" › "Ver Tutorial" aprendés en pocos minutos a configurar tu ganancia\n• Elegís una categoría y la aplicás\nCualquier consulta, contá conmigo 🤝`;
+    window.open(`https://api.whatsapp.com/send/?phone=${wa}&text=${encodeURIComponent(msg)}`, '_blank');
+}
+
 // 🆕 Botón "Invitar a la comunidad" (cinta de cada revendedor, debajo de
 // "Más información") — abre directo el chat de WhatsApp de ESE
 // revendedor (mismo patrón que enviarRegalo: vendorWa + wa.me) con el
@@ -11249,7 +11280,7 @@ function renderRvndrLista(filter) {
                 <div class="ribbon-main">
                     ${avatarHtml(nombre, v.codigo, 32, 12, 'podium-avatar')}
                     <div style="min-width:0">
-                        <div class="r-name">${esc(nombre)}</div>
+                        <div class="r-name">${esc(nombre)}${tiene9DiasSinActividad(v.codigo) ? `<span onclick="event.stopPropagation();enviarMensajeReactivacion('${v.codigo}')" title="9+ días sin actividad — enviar mensaje" style="display:inline-flex;align-items:center;vertical-align:-3px;margin:0 4px;cursor:pointer">${ICO_FLECHA_ENVIO_VERDE}</span>` : ''}</div>
                         <div class="r-code" style="display:none">${esc(v.codigo)}</div>
                         <div class="r-afil-slot" style="margin-top:3px;line-height:1"></div>
                     </div>
