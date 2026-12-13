@@ -11208,7 +11208,16 @@ function renderRvndrShell() {
 function renderRvndrLista(filter) {
     const wrap = document.getElementById('rvndr-lista-wrap');
     if (!wrap) return;
-    const vendors = vendorAggregatesTodos().filter(v => v.codigo && v.codigo !== '—').sort((a,b)=>b.ganancia-a.ganancia);
+    // 🆕 Esta lista general (de a 10) solo debe mostrar revendedores ya
+    // invitados a la comunidad — mientras no lo estén, viven únicamente en
+    // "Nuevos Usuarios" o "Usuarios pendientes" (ver arriba). Se filtra acá
+    // mismo, NO en vendorAggregatesTodos(), porque esa función también la
+    // usan abrirRvndrMasInfo()/otras búsquedas de revendedores fuera de
+    // Info Rvndr, donde sí deben seguir apareciendo todos sin excepción.
+    const invitadosSet = new Set(Object.keys(COMUNIDAD_INVITADOS || {}).map(c => c.toUpperCase()));
+    const vendors = vendorAggregatesTodos()
+        .filter(v => v.codigo && v.codigo !== '—' && invitadosSet.has(String(v.codigo).toUpperCase()))
+        .sort((a,b)=>b.ganancia-a.ganancia);
     const q = (filter||'').toLowerCase().trim();
     const filtered = q ? vendors.filter(v => {
         if (vendorLabel(v.codigo).toLowerCase().includes(q) || v.codigo.toLowerCase().includes(q)) return true;
