@@ -8258,7 +8258,7 @@ function enviarMensajeReactivacion(codigo) {
     if (!wa) { toast('Este revendedor no tiene WhatsApp registrado', 'err'); return; }
     const info = vendorCache[(codigo || '').toUpperCase()] || {};
     const nombre = info.nombre || vendorLabel(codigo);
-    const msg = `¡Hola ${nombre}! ¿Cómo andás? 😊\nTe escribo porque nos interesa que arranques bien. La idea no es que pruebes un día y lo dejes, sino que esto se convierta en un ingreso tuyo de verdad.\nEl primer paso es armar tu tienda:\n• Copiá tu código en "Perfil" (cinta negra)\n• Tocá "Mi tienda", ingresá con el código y completá tus datos\n• En "Guía Rápida" › "Ver Tutorial" aprendés en pocos minutos a configurar tu ganancia\n• Elegís una categoría y la aplicás\nCualquier consulta, contá conmigo 🤝`;
+    const msg = `¡Hola ${nombre}! ¿Cómo andás? 😊\n\nTe escribo porque nos interesa que arranques bien. La idea no es que pruebes un día y lo dejes, sino que esto se convierta en un ingreso tuyo de verdad.\n\nEl primer paso es armar tu tienda:\n• Copiá tu código en "Perfil" (cinta negra)\n• Tocá "Mi tienda", ingresá con el código y completá tus datos\n• En "Guía Rápida" › "Ver Tutorial" aprendés en pocos minutos a configurar tu ganancia\n• Elegís una categoría y la aplicás\n\nTu tienda lista para comenzar a generar tus propios ingresos! \n\nCualquier consulta, contá conmigo 🤝\nMuchas Gracias ${nombre}!`;
     window.open(`https://api.whatsapp.com/send/?phone=${wa}&text=${encodeURIComponent(msg)}`, '_blank');
 }
 
