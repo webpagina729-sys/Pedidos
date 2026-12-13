@@ -4434,6 +4434,7 @@ const ICO_ELIMINAR_PROVEEDOR = '<svg width="14" height="14" viewBox="0 0 24 24" 
 // 📊/📦/💰/✉️/✅/❌/🎁/🧑‍🤝‍🧑 que quedaban ahí).
 const ICO_TRENDING = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>';
 const ICO_PERSONA = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+const ICO_RELOJ_PENDIENTE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
 const ICO_CHART_BAR = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>';
 // 🆕 Tacho de basura compacto (solo trazo rojo, sin fondo) — botón "Eliminar"
 // al lado del nombre en "Nuevos Usuarios" (ver renderNuevosUsuarios()).
@@ -8261,6 +8262,10 @@ async function _marcarInvitadoComunidad(codigo) {
     actualizarContadorRvndrHeader();
     const wrapNuevos = document.getElementById('nuevos-usuarios-wrap');
     if (wrapNuevos && wrapNuevos.style.display !== 'none') renderNuevosUsuarios();
+    // 🆕 También refresca "Usuarios pendientes" si está abierto — el tacho
+    // de "eliminar" de esa lista llama a esta misma función.
+    const wrapPendientes = document.getElementById('usuarios-pendientes-wrap');
+    if (wrapPendientes && wrapPendientes.style.display !== 'none') renderUsuariosPendientes();
     const wrapLista = document.getElementById('rvndr-lista-wrap');
     if (wrapLista) renderRvndrLista(document.getElementById('rvndr-search-input')?.value || '');
 }
@@ -10926,12 +10931,41 @@ async function actualizarInfoRvndr() {
 // 🆕 Revendedores registrados que todavía no fueron invitados a la
 // comunidad de WhatsApp (ver COMUNIDAD_INVITADOS, cargado en loadData()).
 // Ordenados por fecha de alta real (fechaAlta), más nuevos primero.
+// Excluye a quienes ya caen en "Usuarios pendientes" (ver
+// esUsuarioPendiente() / usuariosPendientesLista() más abajo) — esos se
+// muestran en su propio acordeón, aparte.
 function nuevosUsuariosPendientes() {
     const invitadosSet = new Set(Object.keys(COMUNIDAD_INVITADOS || {}).map(c => c.toUpperCase()));
     return REVENDEDORES_TODOS
-        .filter(r => r.codigoVendedor && !invitadosSet.has(String(r.codigoVendedor).toUpperCase()))
+        .filter(r => r.codigoVendedor && !invitadosSet.has(String(r.codigoVendedor).toUpperCase()) && !esUsuarioPendiente(r))
         .slice()
         .sort((a, b) => (_msFecha(b.fechaAlta) || 0) - (_msFecha(a.fechaAlta) || 0));
+}
+
+// 🆕 "Usuarios pendientes" — revendedores con más de 48hs de antigüedad que
+// todavía no guardaron NINGUNO de sus datos (WhatsApp, provincia, ciudad)
+// ni configuraron ninguna tienda (configTiendaAll, ver index.html). Antes
+// quedaban mezclados en "Nuevos Usuarios" para siempre, indistinguibles de
+// alguien recién registrado. En cuanto guarda cualquiera de esos datos o
+// configura una tienda, deja de cumplir esta condición y en el próximo
+// render/actualización pasa solo a "Nuevos Usuarios" automáticamente.
+function esUsuarioPendiente(r) {
+    if (!r || !r.codigoVendedor) return false;
+    const pasaron48h = (Date.now() - (_msFecha(r.fechaAlta) || 0)) > 48 * 60 * 60 * 1000;
+    if (!pasaron48h) return false;
+    const sinWhatsapp = !(r.whatsappRevendedor || r.telefono);
+    const sinProvincia = !r.provincia;
+    const sinCiudad = !r.ciudad;
+    const sinTienda = !(r.configTiendaAll && typeof r.configTiendaAll === 'object' && Object.keys(r.configTiendaAll).length);
+    return sinWhatsapp && sinProvincia && sinCiudad && sinTienda;
+}
+
+function usuariosPendientesLista() {
+    const invitadosSet = new Set(Object.keys(COMUNIDAD_INVITADOS || {}).map(c => c.toUpperCase()));
+    return REVENDEDORES_TODOS
+        .filter(r => r.codigoVendedor && !invitadosSet.has(String(r.codigoVendedor).toUpperCase()) && esUsuarioPendiente(r))
+        .slice()
+        .sort((a, b) => (_msFecha(a.fechaAlta) || 0) - (_msFecha(b.fechaAlta) || 0));
 }
 
 function _toggleNuevosUsuarios(btn) {
@@ -10982,6 +11016,59 @@ function renderNuevosUsuarios() {
                         Invitar a la comunidad
                     </button>
                     ${mostrarNotificar ? `<button type="button" id="btn-notificar-guia-${esc(r.uid)}" class="btn-head" style="width:100%;justify-content:center;margin-top:6px" onclick="notificarGuiaMiTienda('${esc(r.uid)}','${codigo}','${esc((r.nombre||'').replace(/'/g,"\\'"))}','${esc((r.apellido||'').replace(/'/g,"\\'"))}',this)">
+                        Notificar
+                    </button>` : ''}
+                </div>
+            </div>
+        </div>`;
+    }).join('');
+}
+
+// 🆕 Acordeón "Usuarios pendientes" (ver esUsuarioPendiente() más arriba).
+// Mismo patrón visual que "Nuevos Usuarios", pero SIN el botón "Invitar a
+// la comunidad" — invitarComunidad() requiere WhatsApp guardado y acá por
+// definición nunca lo tienen, así que ese botón siempre fallaría.
+function _toggleUsuariosPendientes(btn) {
+    const cont = document.getElementById('usuarios-pendientes-wrap');
+    const chev = btn.querySelector('.chev');
+    const abrir = cont.style.display === 'none';
+    if (abrir) renderUsuariosPendientes();
+    cont.style.display = abrir ? 'block' : 'none';
+    chev.style.transform = abrir ? 'rotate(180deg)' : 'rotate(0deg)';
+}
+
+function renderUsuariosPendientes() {
+    const cont = document.getElementById('usuarios-pendientes-wrap');
+    if (!cont) return;
+    const pendientes = usuariosPendientesLista();
+    if (!pendientes.length) {
+        cont.innerHTML = `<p style="font-size:12.5px;color:var(--text2);padding:8px 4px;">No hay usuarios pendientes.</p>`;
+        return;
+    }
+    cont.innerHTML = pendientes.map(r => {
+        const codigo = String(r.codigoVendedor).toUpperCase();
+        const nombre = fullName(r) || codigo;
+        // Acá siempre pasaron más de 48hs sin WhatsApp (esUsuarioPendiente lo
+        // exige), así que "Notificar" siempre aplica — mismo botón/endpoint
+        // que ya usa "Nuevos Usuarios", sin duplicar esa lógica.
+        const mostrarNotificar = !!r.uid;
+        return `<div class="ribbon" style="margin-bottom:8px">
+            <div class="ribbon-head" style="cursor:default">
+                <div class="ribbon-main">
+                    ${avatarHtml(nombre, codigo, 32, 12, 'podium-avatar')}
+                    <div style="min-width:0">
+                        <div class="r-name" style="display:flex;align-items:center;gap:6px">
+                            <span style="overflow:hidden;text-overflow:ellipsis">${esc(nombre)}</span>
+                            <button type="button" title="Eliminar de Usuarios pendientes" onclick="event.stopPropagation();abrirConfirmEliminarNuevoUsuario('${codigo}')" style="background:none;border:none;padding:0;margin:0;cursor:pointer;display:inline-flex;align-items:center;flex-shrink:0">${ICO_ELIMINAR_NUEVO_USUARIO}</button>
+                        </div>
+                        <div class="r-code" style="display:none">${esc(codigo)}</div>
+                    </div>
+                </div>
+                <span class="r-date">${esc(ba(_msFecha(r.fechaAlta)) || '—')}</span>
+            </div>
+            <div class="ribbon-body" style="max-height:200px">
+                <div class="ribbon-inner">
+                    ${mostrarNotificar ? `<button type="button" id="btn-notificar-guia-${esc(r.uid)}" class="btn-head" style="width:100%;justify-content:center" onclick="notificarGuiaMiTienda('${esc(r.uid)}','${codigo}','${esc((r.nombre||'').replace(/'/g,"\\'"))}','${esc((r.apellido||'').replace(/'/g,"\\'"))}',this)">
                         Notificar
                     </button>` : ''}
                 </div>
@@ -11086,6 +11173,23 @@ function renderRvndrShell() {
         <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transition:transform .2s"><polyline points="6 9 12 15 18 9"/></svg>
     </button>
     <div id="nuevos-usuarios-wrap" style="display:none;margin-bottom:14px"></div>`;
+
+    // 🆕 "Usuarios pendientes" — más de 48hs registrados sin ningún dato
+    // (WhatsApp/provincia/ciudad) ni tienda configurada (ver
+    // esUsuarioPendiente()). Sin puntito rojo propio ni aporte al puntito
+    // del sidebar/header — esa notificación solo debe aparecer cuando el
+    // usuario completa sus datos y pasa a "Nuevos Usuarios" (ya ocurre
+    // solo, por diseño: actualizarContadorRvndrHeader() sigue dependiendo
+    // únicamente de nuevosUsuariosPendientes(), sin cambios ahí).
+    const _pendientesCount = usuariosPendientesLista().length;
+    html += `<button class="btn-head" id="btn-usuarios-pendientes" style="width:100%;justify-content:space-between;margin-bottom:10px" onclick="_toggleUsuariosPendientes(this)">
+        <span style="display:flex;align-items:center;gap:7px">
+            ${ICO_RELOJ_PENDIENTE}Usuarios pendientes
+            ${_pendientesCount ? `<span style="background:var(--surface2);color:var(--text2);border:1px solid var(--border);font-size:10px;font-weight:700;padding:1px 7px;border-radius:20px">${_pendientesCount}</span>` : ''}
+        </span>
+        <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="transition:transform .2s"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+    <div id="usuarios-pendientes-wrap" style="display:none;margin-bottom:14px"></div>`;
 
     html += `<input class="rvndr-search" id="rvndr-search-input" placeholder="Buscar revendedor por nombre o apellido..." autocomplete="off"/>
         <div id="rvndr-lista-wrap"></div>`;
