@@ -12214,14 +12214,25 @@ window.addEventListener('load', init);
         '.af-race-periodos{display:flex;gap:6px;margin:10px 0 14px;flex-wrap:wrap}' +
         '.af-race-periodos button{background:var(--surface2);border:1px solid var(--border);color:var(--text2);font-size:11.5px;font-weight:700;padding:6px 12px;border-radius:20px;cursor:pointer;font-family:inherit}' +
         '.af-race-periodos button.on{background:var(--blue-pale);border-color:var(--blue);color:var(--blue)}' +
-        '.af-race-wrap{background:var(--surface2);border:1px solid var(--border);border-radius:11px;padding:14px 10px 6px;overflow-x:auto}' +
+        '.af-race-wrap{background:var(--surface2);border:1px solid var(--border);border-radius:11px;padding:14px 10px 6px}' +
         '.af-race-svg{display:block;width:100%;min-width:560px}' +
         '.af-race-nombre{font-size:9px;font-weight:500;font-family:inherit}' +
         '.af-race-fecha{font-size:8.5px;fill:var(--text3)}' +
         // 🆕 NUEVO: tira de fechas arriba del gráfico (antes iba adentro del
         // SVG, abajo) + 2 listas de barras (Frecuencia y Cantidad de
         // pedidos), todo DENTRO del mismo cuadro .af-race-wrap que ya existía.
-        '.af-race-fechas-top{display:flex;justify-content:space-between;gap:4px;padding:0 4px 8px;font-size:8.5px;color:var(--text3);min-width:560px;overflow-x:auto}' +
+        '.af-race-fechas-top{display:flex;justify-content:space-between;gap:4px;padding:0 4px 8px;font-size:8.5px;color:var(--text3);min-width:560px}' +
+        // 🆕 Lista de nombres a la izquierda (reemplaza el <text> que se
+        // montaba sobre la línea) + el área del gráfico, que ahora es la que
+        // scrollea horizontalmente en pantallas chicas (antes scrolleaba
+        // todo .af-race-wrap, incluidas las barras de abajo).
+        '.af-race-main{display:flex;gap:10px;align-items:flex-start}' +
+        '.af-race-graph{flex:1;min-width:0;overflow-x:auto}' +
+        '.af-race-legend{flex:none;width:110px;display:flex;flex-direction:column;gap:5px;padding-top:4px}' +
+        '.af-race-legend-item{display:flex;align-items:center;gap:5px;min-width:0}' +
+        '.af-race-legend-dot{width:8px;height:8px;border-radius:50%;flex:none}' +
+        '.af-race-legend-nombre{font-size:10px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+        '@media (max-width:640px){.af-race-legend{width:84px}.af-race-legend-nombre{font-size:9px}}' +
         '.af-race-extra{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}' +
         '.af-race-col{flex:1;min-width:220px}' +
         '.af-race-col h4{font-size:11px;font-weight:700;color:var(--text2);margin:0 0 8px}' +
@@ -12301,10 +12312,17 @@ window.addEventListener('load', init);
         function sumaEnBucket(eventos, b) {
             var suma = 0; (eventos || []).forEach(function (e) { if (e[0] >= b.inicio && e[0] < b.fin) suma += e[1]; }); return suma;
         }
-        var series = _raceRaw.map(function (a) {
+        // 🆕 Un color propio por afiliado (mismo para su punto en la lista de
+        // la izquierda y la "pelotita" de la punta de su línea) — para poder
+        // distinguir las líneas sin depender del texto que antes se montaba
+        // cuando dos terminaban a la misma altura. No reemplaza el color de
+        // la línea en sí (eso sigue siendo verde/amarillo, ver COL_OF/COL_PEND
+        // más abajo), solo identifica DE QUIÉN es cada una.
+        var RACE_COLORES = ['#3b82f6', '#f97316', '#a855f7', '#ec4899', '#14b8a6', '#6366f1', '#ef4444', '#06b6d4', '#78716c', '#d946ef'];
+        var series = _raceRaw.map(function (a, idx) {
             var of = buckets.map(function (b) { return sumaEnBucket(a.eventos, b); });
             var pend = buckets.map(function (b) { return sumaEnBucket(a.eventosPendientes, b); });
-            return { nombre: a.nombre, of: of, total: of.map(function (v, i) { return v + pend[i]; }) };
+            return { nombre: a.nombre, of: of, total: of.map(function (v, i) { return v + pend[i]; }), color: RACE_COLORES[idx % RACE_COLORES.length] };
         });
         if (!series.some(function (s) { return s.total.some(function (v) { return v > 0; }); })) {
             box.innerHTML = '<div class="af-empty">Sin pedidos pagados ni pendientes en estos períodos todavía.</div>';
@@ -12338,12 +12356,21 @@ window.addEventListener('load', init);
             var lastI = n - 1, lx = x(lastI);
             var lyOf = y(s.of[lastI]), lyTotal = y(s.total[lastI]);
             var hayPendiente = s.total[lastI] > s.of[lastI];
-            var colPunta = hayPendiente && s.of[lastI] === 0 ? COL_PEND : COL_OF;
-            svg += '<circle cx="' + lx + '" cy="' + (hayPendiente ? lyTotal : lyOf) + '" r="' + (esPrimero ? 2.6 : 2) + '" style="fill:' + colPunta + '"/>';
-            var anchor = lx > W - 80 ? 'end' : 'middle';
-            svg += '<text class="af-race-nombre" x="' + lx + '" y="' + Math.max(10, Math.min(lyOf, lyTotal) - 7) + '" text-anchor="' + anchor + '" style="fill:var(--text)">' + esc(s.nombre) + '</text>';
+            // 🔧 FIX: la "pelotita" de la punta ahora se pinta con el color
+            // propio del afiliado (s.color, el mismo que su punto en la lista
+            // de la izquierda) en vez de verde/amarillo — esto es solo para
+            // IDENTIFICAR de quién es la línea; el color de las dos
+            // <polyline> de arriba (verde/amarillo, oficial/pendiente) no se toca.
+            svg += '<circle cx="' + lx + '" cy="' + (hayPendiente ? lyTotal : lyOf) + '" r="' + (esPrimero ? 2.6 : 2) + '" style="fill:' + s.color + '"/>';
         }
         svg += '</svg>';
+        // 🆕 Lista de nombres + punto de color a la izquierda del gráfico —
+        // reemplaza el <text> que antes se dibujaba sobre la línea (se montaba
+        // cuando dos afiliados terminaban a la misma altura). Mismo orden que
+        // el ranking (series ya viene ordenado del #1 al #10).
+        var leyenda = '<div class="af-race-legend">' + series.map(function (s) {
+            return '<div class="af-race-legend-item"><span class="af-race-legend-dot" style="background:' + s.color + '"></span><span class="af-race-legend-nombre">' + esc(s.nombre) + '</span></div>';
+        }).join('') + '</div>';
         // 🆕 NUEVO: "Frecuencia de pedidos" (pedidos ÷ días del rango
         // mostrado, expresado como pedidos/semana — gana quien entrega MÁS
         // SEGUIDO, sin importar el tamaño de cada pedido) y "Cantidad de
@@ -12389,7 +12416,11 @@ window.addEventListener('load', init);
             '<div class="af-race-col"><h4>Cantidad de afiliados</h4>' + listaBarras(statsAfiliados, 'totalAfiliados', function (v) { return String(v) + ' afl.'; }) + '</div>' +
             '<div class="af-race-col"><h4>Frecuencia de afiliados</h4>' + listaBarras(statsAfiliados, 'altasEnRango', function (v, x) { return 'c/' + x.diasPorAlta.toFixed(x.diasPorAlta < 1 ? 2 : 1) + 'd'; }) + '</div>' +
             '</div>';
-        box.innerHTML = fechasTop + svg + extra;
+        // 🔧 FIX: fechasTop+svg quedan dentro de .af-race-graph (scrollea
+        // horizontal solo, sin arrastrar la leyenda) junto a la nueva
+        // leyenda de nombres+color en .af-race-main; "extra" (las barras)
+        // sigue yendo debajo, a todo el ancho, como antes.
+        box.innerHTML = '<div class="af-race-main"><div class="af-race-graph">' + fechasTop + svg + '</div>' + leyenda + '</div>' + extra;
     }
 
     var _rsv = (typeof renderStatsView === 'function') ? renderStatsView : null;
@@ -13433,6 +13464,33 @@ function _fpNotificarVencido(codigo, uid, yaNotificado) {
         _fpPintar();
     }
 }
+// 🆕 "Eliminar usuario de la lista" — solo visible a partir de la segunda
+// vez que una fecha aparece vencida (ver _fpFilaHTML, rama
+// x.notificadoVencidoEn). No borra la fecha de pago del revendedor: la saca
+// de ESTA lista hasta que configure una fecha nueva desde su panel (el
+// worker limpia ocultoDeListaEn solo en ese momento, igual que ya limpia
+// notificadoVencidoEn — ver handleGuardarFechaPago).
+async function _fpEliminarDeLista(codigo, uid) {
+    if (!uid) { toast('Falta el uid de este revendedor', 'err'); return; }
+    var v = vendorCache[(codigo || '').toUpperCase()];
+    var nombre = (v && v.nombre) || (typeof vendorLabel === 'function' ? vendorLabel(codigo) : codigo) || 'este revendedor';
+    var ok = await confirmarModal(
+        'No se borra su fecha de pago: vuelve a aparecer solo si ' + nombre + ' configura una fecha nueva desde su panel.',
+        { titulo: '¿Eliminar de la lista?', textoConfirmar: 'Eliminar', danger: true }
+    );
+    if (!ok) return;
+    try {
+        var r = await fetch('https://datosderevendedor.tuweb.workers.dev/api/admin/ocultar-fecha-pago', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: uid })
+        });
+        var j = await r.json().catch(function () { return null; });
+        if (!r.ok || !j || !j.ok) { toast('No se pudo eliminar de la lista', 'err'); return; }
+    } catch (_) { toast('No se pudo eliminar de la lista (sin conexión)', 'err'); return; }
+    // Actualiza el estado local al toque, sin esperar un refresco completo.
+    if (Array.isArray(_fpFechas)) _fpFechas = _fpFechas.filter(function (f) { return f.uid !== uid; });
+    toast(nombre + ' se sacó de la lista', true);
+    _fpPintar();
+}
 function _fpFilaHTML(x) {
     var n = _fpDias(x.fechaLimite);
     var nombre = [x.nombre, x.apellido].filter(Boolean).join(' ') || (typeof vendorLabel === 'function' ? vendorLabel(x.codigoVendedor) : x.codigoVendedor) || 'Revendedor';
@@ -13447,7 +13505,16 @@ function _fpFilaHTML(x) {
     if (n < 0 && x.codigoVendedor) {
         var args = "'" + esc(x.codigoVendedor) + "','" + esc(x.uid || '') + "'";
         if (x.notificadoVencidoEn) {
-            btnNotificar = '<div style="flex-basis:100%;margin-top:2px;text-align:right"><button type="button" onclick="event.stopPropagation();_fpNotificarVencido(' + args + ',true)" style="background:none;border:none;color:var(--text3);font-size:10.5px;text-decoration:underline;cursor:pointer;font-family:inherit;padding:0">🔄 Volver a notificar</button></div>';
+            // 🆕 A partir de acá (ya se notificó una vez y sigue vencida,
+            // osea "segunda vez") se suma, al lado, la opción compacta
+            // "Eliminar usuario de la lista" — queda oculto hasta que el
+            // revendedor configure una fecha de pago nueva (ver
+            // _fpEliminarDeLista / handleOcultarFechaPago en el worker).
+            btnNotificar = '<div style="flex-basis:100%;margin-top:2px;text-align:right">' +
+                '<button type="button" onclick="event.stopPropagation();_fpNotificarVencido(' + args + ',true)" style="background:none;border:none;color:var(--text3);font-size:10.5px;text-decoration:underline;cursor:pointer;font-family:inherit;padding:0">🔄 Volver a notificar</button>' +
+                '<span style="color:var(--text3);font-size:10.5px;margin:0 4px">·</span>' +
+                '<button type="button" onclick="event.stopPropagation();_fpEliminarDeLista(' + args + ')" style="background:none;border:none;color:var(--text3);font-size:10.5px;text-decoration:underline;cursor:pointer;font-family:inherit;padding:0">🗑️ Eliminar usuario de la lista</button>' +
+                '</div>';
         } else {
             btnNotificar = '<div style="flex-basis:100%;margin-top:2px;text-align:right"><button type="button" onclick="event.stopPropagation();_fpNotificarVencido(' + args + ',false)" style="background:#25D366;color:#fff;border:none;border-radius:7px;padding:4px 12px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit">📲 Notificar</button></div>';
         }
