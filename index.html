@@ -10545,7 +10545,15 @@ async function _eliminarDeRestoprecios(nombre) {
 let _stockListaNombresEncontrados = [];
 
 function _normalizarNombreProducto(s) {
-    return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    // 🔧 FIX: antes solo se sacaban espacios de los extremos y tildes — un
+    // guion, viñeta, asterisco u otro símbolo pegado al principio (típico al
+    // copiar una lista con "- " o "• ") rompía el match por completo, porque
+    // "- remera" nunca es igual a "remera". Ahora también se saca cualquier
+    // racha de caracteres que no sea letra ni número, al principio Y al
+    // final de la cadena — el medio del nombre no se toca (para no alterar
+    // palabras compuestas con guion real, ej. "pre-shave").
+    return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .replace(/^[^\p{L}\p{N}]+/u, '').replace(/[^\p{L}\p{N}]+$/u, '');
 }
 
 function procesarListaNombresStock() {
