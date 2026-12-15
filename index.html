@@ -2374,6 +2374,7 @@ let MENSAJE_SEGUIMIENTO = ''; // 🆕 texto editable del mensaje de seguimiento 
 // UTILIDADES
 // ═══════════════════════════════════════════════════════════
 function esc(s) { if (!s) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escJsonAttr(v) { return JSON.stringify(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 // 🔧 NUEVO: texto legible de la variante elegida (talle/variante/color),
 // tal cual la guarda tienda.html en cada item del carrito — usado en
 // "Enviar Pedidos"/"Pedidos Realizados" y en lo que se manda a
@@ -13598,7 +13599,7 @@ function renderFechasPagoStats() {
         var wa = typeof _normalizarWhatsappArgentino === 'function' ? _normalizarWhatsappArgentino(clienteTel) : '';
         var estadoTxt = g.estadoReal === 'aprobado' ? 'aprobado' : 'pendiente';
         var btnConsultar = wa
-            ? '<button class="btn-act" style="padding:6px 10px;font-size:11.5px;flex-shrink:0" onclick="event.stopPropagation();consultarClientePorEliminacion(\'' + wa + '\',' + JSON.stringify(clienteNombre) + ',\'' + estadoTxt + '\',' + JSON.stringify(nombreVendedor) + ')">Consultar</button>'
+            ? '<button class="btn-act" style="padding:6px 10px;font-size:11.5px;flex-shrink:0" onclick="event.stopPropagation();consultarClientePorEliminacion(\'' + wa + '\',' + escJsonAttr(clienteNombre) + ',\'' + estadoTxt + '\',' + escJsonAttr(nombreVendedor) + ')">Consultar</button>'
             : '<span style="font-size:11px;color:var(--text2);flex-shrink:0">Sin WhatsApp</span>';
         return '<div id="' + rowId + '" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--border2)">' +
             '<div style="min-width:0">' +
