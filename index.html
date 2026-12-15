@@ -13428,6 +13428,21 @@ function _fpMensajeReenvio(nombre) {
 // WhatsApp de ESE revendedor con el mensaje listo, pidiéndole que cargue su
 // nueva fecha de pago antes de que la vencida termine apareciendo en la
 // factura de su cliente.
+// 🆕 Mismo lookup de WhatsApp que usa _fpNotificarVencido pero sin abrir nada
+// ni marcar nada — solo para saber, al dibujar la fila, si este revendedor
+// TIENE forma de ser notificado. Se usa para detectar el caso "número mal
+// cargado o ausente": ahí "Notificar" nunca va a poder marcar
+// notificadoVencidoEn (ver _fpNotificarVencido, corta antes por falta de
+// WhatsApp), así que la opción de eliminar quedaría inalcanzable si
+// dependiera solo de ese campo.
+function _fpTieneWhatsappValido(codigo, uid) {
+    var v = vendorCache[(codigo || '').toUpperCase()];
+    if ((!v || !(v.whatsappRevendedor || v.telefono)) && uid && typeof REVENDEDORES_TODOS !== 'undefined') {
+        var r = REVENDEDORES_TODOS.find(function (x) { return x.uid === uid; });
+        if (r) v = r;
+    }
+    return !!_normalizarWhatsappArgentino(v && (v.whatsappRevendedor || v.telefono));
+}
 function _fpNotificarVencido(codigo, uid, yaNotificado) {
     var v = vendorCache[(codigo || '').toUpperCase()];
     // 🔧 El código guardado junto a la fecha de pago es una FOTO tomada el
@@ -13504,6 +13519,13 @@ function _fpFilaHTML(x) {
     var btnNotificar = '';
     if (n < 0 && x.codigoVendedor) {
         var args = "'" + esc(x.codigoVendedor) + "','" + esc(x.uid || '') + "'";
+        // 🆕 Si el WhatsApp cargado está mal o directamente no tiene, "📲
+        // Notificar" nunca va a lograr marcar notificadoVencidoEn (corta
+        // antes con un error), así que la fila quedaría trabada para
+        // siempre sin chance de llegar a "Eliminar". Para esos casos, a
+        // partir de 20 días vencida se habilita igual la opción de
+        // eliminar, aunque nunca se haya podido notificar.
+        var sinWhatsapp = !_fpTieneWhatsappValido(x.codigoVendedor, x.uid || '');
         if (x.notificadoVencidoEn) {
             // 🆕 A partir de acá (ya se notificó una vez y sigue vencida,
             // osea "segunda vez") se suma, al lado, la opción compacta
@@ -13512,6 +13534,12 @@ function _fpFilaHTML(x) {
             // _fpEliminarDeLista / handleOcultarFechaPago en el worker).
             btnNotificar = '<div style="flex-basis:100%;margin-top:2px;text-align:right">' +
                 '<button type="button" onclick="event.stopPropagation();_fpNotificarVencido(' + args + ',true)" style="background:none;border:none;color:var(--text3);font-size:10.5px;text-decoration:underline;cursor:pointer;font-family:inherit;padding:0">🔄 Volver a notificar</button>' +
+                '<span style="color:var(--text3);font-size:10.5px;margin:0 4px">·</span>' +
+                '<button type="button" onclick="event.stopPropagation();_fpEliminarDeLista(' + args + ')" style="background:none;border:none;color:var(--text3);font-size:10.5px;text-decoration:underline;cursor:pointer;font-family:inherit;padding:0">🗑️ Eliminar usuario de la lista</button>' +
+                '</div>';
+        } else if (sinWhatsapp && n <= -20) {
+            btnNotificar = '<div style="flex-basis:100%;margin-top:2px;text-align:right">' +
+                '<span style="color:var(--text3);font-size:10.5px">Sin WhatsApp para notificar</span>' +
                 '<span style="color:var(--text3);font-size:10.5px;margin:0 4px">·</span>' +
                 '<button type="button" onclick="event.stopPropagation();_fpEliminarDeLista(' + args + ')" style="background:none;border:none;color:var(--text3);font-size:10.5px;text-decoration:underline;cursor:pointer;font-family:inherit;padding:0">🗑️ Eliminar usuario de la lista</button>' +
                 '</div>';
