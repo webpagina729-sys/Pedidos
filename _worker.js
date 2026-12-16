@@ -21,9 +21,11 @@
 //          entrar (podés seguir usando la misma que ya tenías, o
 //          cambiarla — te recomiendo cambiarla, ya que la vieja quedó
 //          expuesta en el código durante un tiempo).
-//        - SESSION_SECRET: pegá exactamente este valor generado al
-//          azar (no lo cambies, ya viene listo):
-//          _qV5-r3LqO_ggflXyUoc3A0UKqHCl14eoyQcXdBOQVk
+//        - SESSION_SECRET: un valor random tuyo, generado una sola vez,
+//          que NUNCA debe quedar escrito en este archivo ni en ningún
+//          otro lugar del código (si en algún momento quedó expuesto en
+//          un comentario como este, hay que generar uno nuevo y
+//          reemplazarlo en Cloudflare — el valor anterior ya no sirve).
 //   3. Volvé a desplegar el Worker (Cloudflare lo hace solo si está
 //      conectado a GitHub — con el próximo push ya se aplica).
 // ═══════════════════════════════════════════════════════════════
@@ -126,7 +128,11 @@ async function handleLogin(request, env) {
 
   // 🔒 Comparación en tiempo constante — evita filtrar por cuánto tarda
   // la respuesta si la contraseña es parcialmente correcta.
-  const coincide = await compararEnTiempoConstante(pin, env.PANEL_PIN);
+  // 🛡️ FIX: antes solo se recortaba lo que tipeaba el usuario; si el
+  // secret PANEL_PIN quedaba guardado en Cloudflare con un espacio o
+  // salto de línea pegado por error, la contraseña correcta nunca
+  // coincidía. Ahora también se recorta env.PANEL_PIN antes de comparar.
+  const coincide = await compararEnTiempoConstante(pin, (env.PANEL_PIN || '').trim());
   if (!coincide) {
     // Pequeña demora fija para dificultar intentos automáticos rápidos.
     await new Promise(r => setTimeout(r, 400));
@@ -167,7 +173,10 @@ async function handleVerifyPin(request, env) {
 
   const pin = (body.pin || '').trim();
 
-  const coincide = await compararEnTiempoConstante(pin, env.PANEL_PIN);
+  // 🛡️ FIX: mismo ajuste que en handleLogin — recortar también
+  // env.PANEL_PIN antes de comparar, por si el secret quedó guardado
+  // con un espacio o salto de línea pegado por error en Cloudflare.
+  const coincide = await compararEnTiempoConstante(pin, (env.PANEL_PIN || '').trim());
   if (!coincide) {
     await new Promise(r => setTimeout(r, 400));
     return json({ ok: false, error: 'Contraseña incorrecta' }, 401);
