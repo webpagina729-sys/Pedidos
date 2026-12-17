@@ -5076,7 +5076,11 @@ function _cfgFacturaStock(gs, estado) {
     let total = 0;
     const bloques = gs.map(g => {
         const items = (g.items || []).map(it => {
-            const qty = Number(it.cantidad || 1) || 1, unit = Number(it.costoUnitario || 0);
+            // 🔒 FIX: antes solo usaba it.costoUnitario (sin fallback), así que un
+            // ítem de stock sin ese campo mostraba "$0" por unidad en el
+            // comprobante aunque el total general de la factura fuera correcto.
+            // Mismo fallback que ya usa el resto del archivo (ver línea ~4604).
+            const qty = Number(it.cantidad || 1) || 1, unit = Number(it.costoUnitario ?? it.precioMayorista ?? it.precio ?? 0);
             return { nombre: it.nombre || '—', cant: qty, unit, sub: unit * qty };
         });
         total += Number(g.totalMayorista) || 0;
@@ -10090,6 +10094,11 @@ function _parsearCatalogoPegado(texto) {
         // los dos puntos (ese es para las secciones de varias líneas).
         if ((m = linea.match(/^([A-Za-zÁÉÍÓÚáéíóúÑñ ]+):\s*(.+)$/))) {
             const etiqueta = m[1].trim();
+            // 🔒 FIX: "Información: ..." en una sola línea caía acá y se
+            // guardaba como una variante real (falsa) del producto, en vez de
+            // ignorarse como ya pasa con el formato de varias líneas (ver
+            // comentario de la función, más arriba).
+            if (CAMPOS_LISTA[etiqueta.toLowerCase()] === 'informacion') { campoListaActual = null; return; }
             const opciones = m[2].split('/').map(s => s.trim()).filter(Boolean);
             if (opciones.length) actual.lineasVariantes.push({ nombre: etiqueta, opciones });
             campoListaActual = null;
