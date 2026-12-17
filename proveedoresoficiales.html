@@ -1762,7 +1762,7 @@ async function _obtenerNumerosPedidoReales(pedidoIds) {
 // los datos de envío que pide el cliente.
 async function descargarBoletaEnvio(cintaId) {
     const c = CINTAS_ACTUALES[cintaId];
-    if (!c || !window.jspdf) { toast('No se pudo generar la boleta', 'err'); return; }
+    if (!c || !window.jspdf) { toast('No se pudo generar la boleta', false); return; }
 
     // 🔧 NUEVO: antes se mostraba el pedidoId crudo de Firestore (o un id
     // sintético para lotes agrupados) en vez del número de pedido real
