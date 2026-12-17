@@ -1037,8 +1037,15 @@ function _mostrarEnlaceInvalido() {
 // capturada) — SOLO el primer caso debe mostrar el cartel de enlace
 // inválido; el resto es un problema de conectividad/backend, no del
 // enlace, y debe mostrar un error distinto y honesto (ver cargarDatos()).
-function _esProveedorNoEncontrado(pedidosRes) {
-    if (window._lastFetchError && window._lastFetchError.status === 404) return true;
+// 🔒 FIX: admite un segundo parámetro opcional `errInfo` (el mismo shape que
+// window._lastFetchError) para que quien ya tenga el error exacto de ESTE
+// fetch en una variable local se lo pase, en vez de depender del global
+// compartido — evita que un fetch concurrente distinto lo pise antes de
+// leerlo (ver cargarDatos()). Si no se pasa nada, se comporta exactamente
+// igual que antes (lee el global), así que no cambia a nadie más.
+function _esProveedorNoEncontrado(pedidosRes, errInfo) {
+    const _err = errInfo !== undefined ? errInfo : window._lastFetchError;
+    if (_err && _err.status === 404) return true;
     const err = pedidosRes && pedidosRes.ok === false ? String(pedidosRes.error || '') : '';
     return /no\s*encontrad|no\s*existe|inv[aá]lid|not\s*found/i.test(err);
 }
@@ -1350,10 +1357,17 @@ async function cargarDatos() {
     const paramVerificacion = window._sessionToken
         ? `sessionToken=${encodeURIComponent(window._sessionToken)}`
         : `turnstileToken=${encodeURIComponent(window._turnstileGateToken || '')}`;
-    const [pedidosRes, preciosRes] = await Promise.all([
-        fetchJson(`${WORKER_PROVEEDORES}/api/pedidos-proveedor?${filtro}&${paramVerificacion}`),
-        fetchJson(RESTOPRECIOS_WORKER),
-    ]);
+    // 🔒 FIX: antes ambos fetches corrían en paralelo (Promise.all) y los
+    // dos escriben su error al mismo window._lastFetchError compartido — si
+    // los dos fallaban casi al mismo tiempo, el que terminaba último pisaba
+    // el error del otro, y el bloque de abajo (que distingue 403 Turnstile
+    // de 404 "no encontrado" de un error de conectividad genérico) podía
+    // terminar mirando el error del fetch equivocado. Ahora se pide primero
+    // pedidos-proveedor y se guarda SU error en una variable local
+    // (_errPedidos) antes de lanzar el segundo fetch, así nada lo pisa.
+    const pedidosRes = await fetchJson(`${WORKER_PROVEEDORES}/api/pedidos-proveedor?${filtro}&${paramVerificacion}`);
+    const _errPedidos = window._lastFetchError;
+    const preciosRes = await fetchJson(RESTOPRECIOS_WORKER);
 
     if (!pedidosRes || !pedidosRes.ok) {
         // 🔒 NUEVO: el backend rechazó la verificación de Turnstile (token
@@ -1361,12 +1375,12 @@ async function cargarDatos() {
         // de conectividad, así que no debe mostrar ninguno de esos dos
         // carteles: se vuelve a pedir el checkbox "No soy un robot"
         // (mismo mecanismo de "Reintentar verificación" del gate inicial).
-        if (window._lastFetchError && window._lastFetchError.status === 403) {
+        if (_errPedidos && _errPedidos.status === 403) {
             // 🔎 NUEVO (diagnóstico): loguea el motivo real que dio
             // Cloudflare (turnstileErrorCodes, ver verificarTurnstile en
             // workerproveedores_worker.js) — sin esto un 403 no decía POR
             // QUÉ fallaba la verificación.
-            const codes = window._lastFetchError.body && window._lastFetchError.body.turnstileErrorCodes;
+            const codes = _errPedidos.body && _errPedidos.body.turnstileErrorCodes;
             console.error('🔎 Turnstile 403 — motivo de Cloudflare:', codes && codes.length ? codes : '(el backend no mandó turnstileErrorCodes — puede que no esté desplegada la última versión de workerproveedores_worker.js)');
             _mostrarErrorTurnstileBackend();
             return;
@@ -1376,7 +1390,7 @@ async function cargarDatos() {
         // enlace inválido, se vuelve a la pantalla de entrada con ese
         // mensaje (nunca por un simple error de red/servidor, ver
         // _esProveedorNoEncontrado más arriba).
-        if (_esProveedorNoEncontrado(pedidosRes)) {
+        if (_esProveedorNoEncontrado(pedidosRes, _errPedidos)) {
             _mostrarEnlaceInvalido();
             return;
         }
@@ -1384,7 +1398,7 @@ async function cargarDatos() {
         // NO es un enlace inválido — es un problema de conectividad/backend,
         // así que el panel se mantiene abierto con un error honesto y
         // distinto, reintentable con "Actualizar".
-        const msgErr = '<div class="empty-state">No se pudieron cargar los pedidos' + (window._lastFetchError && window._lastFetchError.status ? ` (código ${window._lastFetchError.status})` : '') + '. Probá "Actualizar".</div>';
+        const msgErr = '<div class="empty-state">No se pudieron cargar los pedidos' + (_errPedidos && _errPedidos.status ? ` (código ${_errPedidos.status})` : '') + '. Probá "Actualizar".</div>';
         document.getElementById('nuevos-content').innerHTML = msgErr;
         document.getElementById('despacho-content').innerHTML = msgErr;
         document.getElementById('enviados-camino-content').innerHTML = msgErr;
@@ -1855,7 +1869,7 @@ async function _obtenerNumerosPedidoReales(pedidoIds) {
 // los datos de envío que pide el cliente.
 async function descargarBoletaEnvio(cintaId) {
     const c = CINTAS_ACTUALES[cintaId];
-    if (!c || !window.jspdf) { toast('No se pudo generar la boleta', 'err'); return; }
+    if (!c || !window.jspdf) { toast('No se pudo generar la boleta', false); return; }
 
     // 🔧 NUEVO: antes se mostraba el pedidoId crudo de Firestore (o un id
     // sintético para lotes agrupados) en vez del número de pedido real
