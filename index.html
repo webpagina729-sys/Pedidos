@@ -2741,6 +2741,12 @@ var IM_PEDIDOS = {"bases":["https://raw.githubusercontent.com/webpagina729-sys/M
 // su ganancia queda en 0 y se avisa (calzados usan costo fijo).
 // ═══════════════════════════════════════════════════════════
 const RESTOPRECIOS_WORKER = 'https://restoprecios.tuweb.workers.dev/';
+// 🔒 NUEVO: restoprecios.js ahora exige esta clave de solo-lectura en sus
+// rutas de lectura (antes solo tenían CORS, que no frena un curl directo).
+// Esta clave debe coincidir con el secret RESTOPRECIOS_READ_KEY configurado
+// en ese Worker — no da permiso de escritura, solo de lectura (las rutas de
+// escritura siguen protegidas por PANEL_ADMIN_KEY, sin cambios).
+const RESTOPRECIOS_READ_KEY = 'nz-e2Xx-pq6IczoeH1HUtMftTEXqWv1uJsOPwgcvd6Q';
 // 🔧 NUEVO: respaldo de precio mayorista — el precio que le cobramos al
 // revendedor normalmente ya viene guardado en cada item del pedido
 // (congelado al momento de la compra), pero para pedidos viejos donde
@@ -2782,7 +2788,7 @@ let CATALOGO_PRECIOS_WORKER = {};
 // correctos — sin bloquear la carga inicial del panel.
 function _intentarCargarCatalogoPreciosWorker(intento) {
     intento = intento || 1;
-    return fetch(RESTOPRECIOS_WORKER)
+    return fetch(RESTOPRECIOS_WORKER, { headers: { 'X-Restoprecios-Read-Key': RESTOPRECIOS_READ_KEY } })
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(data => {
             const mapa = {};
