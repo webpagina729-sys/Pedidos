@@ -839,6 +839,11 @@ body { background: var(--bg); color: var(--text); font-family: var(--font); font
 
 const WORKER_PROVEEDORES = 'https://workerproveedores.tuweb.workers.dev';
 const RESTOPRECIOS_WORKER = 'https://restoprecios.tuweb.workers.dev/';
+// 🔒 NUEVO: restoprecios.js ahora exige esta clave de solo-lectura en sus
+// rutas de lectura (antes solo tenían CORS, que no frena un curl directo).
+// Esta clave debe coincidir con el secret RESTOPRECIOS_READ_KEY configurado
+// en ese Worker — no da permiso de escritura, solo de lectura.
+const RESTOPRECIOS_READ_KEY = 'nz-e2Xx-pq6IczoeH1HUtMftTEXqWv1uJsOPwgcvd6Q';
 // 🔧 NUEVO: relay del formulario "Registro de Proveedor Oficial" (ver
 // registrodeproveedores_worker.js, ya construido por un compañero) —
 // contrato exacto de body en enviarRegistroOficial() más abajo.
@@ -1259,7 +1264,7 @@ async function cargarDatos() {
         : `turnstileToken=${encodeURIComponent(window._turnstileGateToken || '')}`;
     const [pedidosRes, preciosRes] = await Promise.all([
         fetchJson(`${WORKER_PROVEEDORES}/api/pedidos-proveedor?${filtro}&${paramVerificacion}`),
-        fetchJson(RESTOPRECIOS_WORKER),
+        fetchJson(RESTOPRECIOS_WORKER, { headers: { 'X-Restoprecios-Read-Key': RESTOPRECIOS_READ_KEY } }),
     ]);
 
     if (!pedidosRes || !pedidosRes.ok) {
