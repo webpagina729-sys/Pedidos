@@ -1532,19 +1532,29 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
 <!-- 🆕 "Aumentar precios %" — sube (o baja) el costo real en restoprecios.js
      y, a partir de ESE costo ya actualizado, el precio de revendedores en
      preciosmayoristasrevendedores.js, para la categoría de Stock elegida
-     (ver abrirAumentarPrecios/confirmarAumentarPrecios). -->
+     (ver abrirAumentarPrecios/procesarAumentarPreciosPorcentaje/confirmarAumentarPreciosPorcentaje). -->
 <div class="modal-overlay" id="aumentarPreciosModal">
     <div class="modal-box" style="max-width:420px;text-align:left;max-height:88vh;overflow-y:auto">
         <h3 style="display:flex;align-items:center;gap:8px"><span>Aumentar precios %</span><button type="button" class="cp-cerrar" onclick="cerrarAumentarPrecios()" aria-label="Cerrar">&#10005;</button></h3>
-        <p class="section-sub" style="margin:0 0 10px">Se aplica a <strong id="aumentarPreciosCat"></strong>, SOLO en precios mayoristas revendedores — nunca toca restoprecios.</p>
+        <!-- 🔧 FIX: este texto decía "nunca toca restoprecios", pero el
+             flujo real de abajo (procesarAumentarPreciosPorcentaje /
+             confirmarAumentarPreciosPorcentaje) ahora SÍ actualiza primero
+             el costo real en restoprecios y, a partir de ese costo nuevo,
+             recalcula el precio del revendedor — mismo flujo de dos pasos
+             que ya usa "Pegar lista de nombres" más abajo, pero para toda
+             la categoría de una sola vez según el % tipeado. -->
+        <p class="section-sub" style="margin:0 0 10px">Se aplica a <strong id="aumentarPreciosCat"></strong>: primero el costo real (restoprecios) y, a partir de ese costo nuevo, el precio que pagan los revendedores.</p>
 
         <!-- 🆕 Márgenes de ganancia vigentes por rango de precio ($5.000 en
              $5.000 por defecto, igual que calculateMarginByPrice en
              mas-categorias.html). Mismo componente visual que el editor de
              márgenes de un emprendedor (agregarRangoConfig), pero acá
-             edita los márgenes del lado del admin en preciosmayoristasrevendedores
-             — se guardan solos con "Guardar márgenes" o automáticamente al
-             tocar "Aplicar aumento" (ver guardarMargenesModal/confirmarAumentarPrecios). -->
+             edita los márgenes del lado del admin en preciosmayoristasrevendedores.
+             🔧 FIX: antes se guardaban también en automático al tocar
+             "Aplicar aumento" (ese botón llamaba a /api/catalogo/aumentar-por-margen,
+             que ya no se usa — ver diagnóstico de procesarAumentarPreciosPorcentaje
+             más abajo). Ahora SOLO se guardan tocando "Guardar márgenes" acá
+             abajo, de forma explícita (ver guardarMargenesModal). -->
         <label style="display:block;font-size:12.5px;margin:6px 0 4px">Márgenes de ganancia vigentes (por rango de precio)</label>
         <div id="margenPreciosWrap" style="margin-bottom:8px"></div>
         <button type="button" class="btn-act" style="width:100%;justify-content:center;margin-bottom:12px" onclick="guardarMargenesModal()">Guardar márgenes</button>
@@ -1554,7 +1564,7 @@ body.light-theme .modal-overlay, body.light-theme .rvndr-overlay { background: r
         <div id="aumentarPreciosResultado" style="margin-top:10px"></div>
         <div class="modal-actions cp-acciones">
             <button class="modal-cancel" onclick="cerrarAumentarPrecios()">Cancelar</button>
-            <button class="modal-confirm-btn" id="aumentarPreciosConfirmar" onclick="confirmarAumentarPrecios()">Aplicar aumento</button>
+            <button class="modal-confirm-btn" id="aumentarPreciosConfirmar" onclick="procesarAumentarPreciosPorcentaje()">Previsualizar aumento</button>
         </div>
         <hr style="border:none;border-top:1px solid var(--border);margin:16px 0">
         <!-- 🆕 Costo real puntual por producto (para cuando el proveedor
@@ -8646,44 +8656,153 @@ function abrirAumentarPrecios() {
     document.getElementById('aumentarCostosListaTexto').value = '';
     document.getElementById('aumentarCostosListaResultado').innerHTML = '';
     _aumentarCostosListaEncontrados = [];
+    _aumentarPreciosPorcentajeEncontrados = [];
     document.getElementById('aumentarPreciosModal').classList.add('show');
     _cargarMargenesModal();
 }
 function cerrarAumentarPrecios() {
     document.getElementById('aumentarPreciosModal').classList.remove('show');
 }
-async function confirmarAumentarPrecios() {
+// 🔧 FIX (ver diagnóstico pedido): antes este botón llamaba directo a
+// /api/catalogo/aumentar-por-margen, que recalcula el precio del
+// revendedor a partir de su PROPIO precio actual (nunca lee ni escribe
+// restoprecios) — restoprecios quedaba desactualizado después de "aplicar
+// el aumento", al revés de lo que el flujo debía hacer. Ahora son DOS
+// pasos, igual que "Pegar lista de nombres" (confirmarAumentarCostosLista):
+// 1) procesarAumentarPreciosPorcentaje() SOLO previsualiza (no escribe
+//    nada) comparando contra el costo real ya cargado en memoria
+//    (CATALOGO_PRECIOS_WORKER), para que se pueda revisar antes de tocar
+//    algo — restoprecios.js no tiene forma de "probar" un % sin aplicarlo
+//    de verdad, así que la previsualización se calcula acá mismo con la
+//    misma fórmula que usa el servidor (Math.round(antes * (1+%/100))).
+// 2) confirmarAumentarPreciosPorcentaje() recién ahí aplica de verdad:
+//    primero /api/restoprecio/aumentar (costo real) agrupando por
+//    categoría de restoprecios (una sola llamada por categoría, aunque
+//    varias sub-categorías del catálogo compartan esa misma categoría de
+//    restoprecios — ver CAT_RESTO_MAP), y con la respuesta REAL del
+//    servidor arma el mapaResto para /api/catalogo/aumentar (precio del
+//    revendedor), nunca con los números de la previsualización.
+let _aumentarPreciosPorcentajeEncontrados = [];
+
+function procesarAumentarPreciosPorcentaje() {
+    if (stockCatActual === 'multishop') {
+        toast('"Multishop" junta varias categorías reales — aumentá cada una por separado desde su propio selector', 'err');
+        return;
+    }
     const porcentaje = Number(document.getElementById('aumentarPreciosPorcentaje').value);
     const resultBox = document.getElementById('aumentarPreciosResultado');
     if (!Number.isFinite(porcentaje) || porcentaje === 0) { toast('Poné un porcentaje válido (puede ser negativo para corregir)', 'err'); return; }
+    // 🔒 Mismo piso que ya exige restoprecios.js: -100% o menos anula el
+    // costo por completo, no hay ningún caso legítimo por debajo de eso.
+    if (porcentaje <= -100) { toast('El porcentaje no puede ser -100% o menor', 'err'); return; }
+
+    const catStock = stockCatActual;
+    const productos = productosDeCategoriaCanonica(catStock);
+    const items = [];
+    const sinCatResto = new Set();
+    productos.forEach(p => {
+        const catResto = CAT_RESTO_MAP[p._subcat];
+        if (!catResto) { sinCatResto.add(SUBCAT_LABELS[p._subcat] || p._subcat); return; }
+        const clave = _claveRestopreciosPorNombre(p.nombre);
+        const antes = clave ? CATALOGO_PRECIOS_WORKER[clave] : null;
+        if (!clave || antes == null) return; // sin costo real cargado todavía: se omite, igual que "Pegar lista de nombres"
+        const nuevo = Math.round(antes * (1 + porcentaje / 100));
+        items.push({ nombre: p.nombre, subcat: p._subcat, catResto, clave, antes, nuevo });
+    });
+
+    _aumentarPreciosPorcentajeEncontrados = items;
+
+    if (!items.length) {
+        resultBox.innerHTML = `<div style="font-size:12px;color:var(--text3)">Ningún producto de "${esc(STOCK_CAT_LABELS[catStock] || catStock)}" tiene costo real cargado todavía en restoprecios — cargalo primero con "Pegar lista de nombres" más abajo.${sinCatResto.size ? ' (' + [...sinCatResto].map(esc).join(', ') + ': sin categoría de restoprecios configurada)' : ''}</div>`;
+        return;
+    }
+    resultBox.innerHTML = `
+        <div style="font-size:12px;color:var(--text2);margin-bottom:8px">${items.length} producto(s) con costo real cargado van a actualizarse${sinCatResto.size ? ' — sin categoría de restoprecios configurada: ' + [...sinCatResto].map(esc).join(', ') : ''}</div>
+        <button type="button" class="modal-confirm-btn" style="width:100%;justify-content:center;margin-bottom:10px" onclick="confirmarAumentarPreciosPorcentaje(${porcentaje})">Aplicar ${porcentaje}% a ${items.length} producto(s)</button>
+        <div style="max-height:220px;overflow-y:auto">${items.map(i =>
+            `<div class="cat-item" style="padding:7px 4px;border-bottom:1px solid var(--border);font-size:12px">${esc(i.nombre)}: $${Number(i.antes).toLocaleString('es-AR')} → $${Number(i.nuevo).toLocaleString('es-AR')}</div>`
+        ).join('')}</div>
+    `;
+}
+
+async function confirmarAumentarPreciosPorcentaje(porcentaje) {
+    const n = _aumentarPreciosPorcentajeEncontrados.length;
+    if (!n) return;
     const catStock = stockCatActual;
     const etiqueta = STOCK_CAT_LABELS[catStock] || catStock;
-    if (!(await confirmarModal('Se va a aplicar un ' + porcentaje + '% a "' + etiqueta + '", solo en precios mayoristas revendedores (restoprecios no se toca).', { titulo: '¿Aplicar el aumento?', textoConfirmar: 'Aplicar', danger: false, icono: '💲' }))) return;
-    const subcats = STOCK_CAT_SUBCATS[catStock] || [catStock];
+    if (!(await confirmarModal('Se va a actualizar el costo real de ' + n + ' producto(s) de "' + etiqueta + '" en un ' + porcentaje + '%: primero el costo real (worker restoprecios) y, a partir de ese costo nuevo, el precio que pagan los revendedores — nunca al revés.', { titulo: '¿Aplicar el ' + porcentaje + '%?', textoConfirmar: 'Aplicar', danger: false, icono: '💲' }))) return;
+
+    const resultBox = document.getElementById('aumentarPreciosResultado');
     const btn = document.getElementById('aumentarPreciosConfirmar');
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
+
+    // Agrupa por categoría REAL de restoprecios (no por sub-categoría del
+    // catálogo): dos sub-categorías del catálogo pueden compartir una
+    // misma categoría de restoprecios (ej. PERFUMERIA = perfumes +
+    // belleza_perfume) — agrupar así evita aplicarle el % dos veces a la
+    // misma categoría de restoprecios.
+    const porCatResto = {};
+    _aumentarPreciosPorcentajeEncontrados.forEach(it => { (porCatResto[it.catResto] = porCatResto[it.catResto] || []).push(it); });
+
     let huboError = false;
     const resumen = [];
-    for (const sub of subcats) {
-        const rangos = _leerRangosMargenDeContenedor('margenRangos-' + sub);
-        // 🔧 FIX: mismo caso — "belleza_perfume" traducido a "perfumes"
-        // antes de mandarlo al servidor.
-        const resCat = await fetchJson(WORKER_PRECIOS + '/api/catalogo/aumentar-por-margen', {
+    for (const catResto of Object.keys(porCatResto)) {
+        const itemsResto = porCatResto[catResto];
+
+        const resResto = await fetchJson(RESTOPRECIOS_WORKER + 'api/restoprecio/aumentar', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
-            body: JSON.stringify({ categoria: _claveCatalogoCentral(sub), porcentaje, rangos: rangos.length ? rangos : undefined })
+            body: JSON.stringify({ categoria: catResto, porcentaje })
         }).catch(() => null);
-        if (resCat && resCat.ok) {
-            resumen.push((SUBCAT_LABELS[sub] || sub) + ': ' + resCat.actualizados + ' producto(s) actualizado(s)');
-        } else {
+        if (!resResto || !resResto.ok) {
+            let motivo = '';
+            try { motivo = JSON.parse(window._lastFetchError?.detalle || '').error || ''; } catch (_) {}
             huboError = true;
-            resumen.push((SUBCAT_LABELS[sub] || sub) + ': error' + (resCat && resCat.error ? ' (' + resCat.error + ')' : ''));
+            resumen.push(catResto + ': error al actualizar el costo real' + (motivo ? ' (' + motivo + ')' : ''));
+            continue;
+        }
+
+        // Con la respuesta REAL del servidor (nunca con los números de la
+        // previsualización), arma un mapaResto por sub-categoría del
+        // catálogo — un mismo catResto puede agrupar más de una.
+        const detallePorNombreResto = {};
+        (resResto.detalle || []).forEach(d => { detallePorNombreResto[String(d.nombre).trim().toUpperCase()] = d; });
+
+        const porSub = {};
+        itemsResto.forEach(it => { (porSub[it.subcat] = porSub[it.subcat] || []).push(it); });
+
+        for (const sub of Object.keys(porSub)) {
+            const mapaResto = {};
+            porSub[sub].forEach(it => {
+                const d = detallePorNombreResto[it.clave.trim().toUpperCase()];
+                if (d) mapaResto[String(it.nombre).trim().toUpperCase()] = { antes: d.antes, despues: d.despues };
+            });
+            if (!Object.keys(mapaResto).length) continue;
+            const resCat = await fetchJson(WORKER_PRECIOS + '/api/catalogo/aumentar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Panel-Admin-Key': PANEL_ADMIN_KEY },
+                body: JSON.stringify({ categoria: sub, porcentaje: 0, mapaResto })
+            }).catch(() => null);
+            if (resCat && resCat.ok) {
+                resumen.push((SUBCAT_LABELS[sub] || sub) + ': ' + resCat.actualizados + ' producto(s) actualizado(s)');
+                porSub[sub].forEach(it => {
+                    const d = detallePorNombreResto[it.clave.trim().toUpperCase()];
+                    if (d) CATALOGO_PRECIOS_WORKER[it.clave] = d.despues;
+                });
+            } else {
+                let motivo = '';
+                try { motivo = JSON.parse(window._lastFetchError?.detalle || '').error || ''; } catch (_) {}
+                huboError = true;
+                resumen.push((SUBCAT_LABELS[sub] || sub) + ': el costo real SÍ se actualizó, pero el precio del revendedor no pudo recalcularse' + (motivo ? ' (' + motivo + ')' : ''));
+            }
         }
     }
-    btn.disabled = false;
+
+    if (btn) btn.disabled = false;
     resultBox.innerHTML = resumen.map(s => `<div style="font-size:12px;color:var(--text2)">${esc(s)}</div>`).join('');
+    _aumentarPreciosPorcentajeEncontrados = [];
     if (huboError) { toast('Se aplicó, pero con algún error — revisá el detalle', 'err'); }
-    else { toast('Aumento del ' + porcentaje + '% aplicado', true); renderStockLista(); }
+    else { toast('Aumento del ' + porcentaje + '% aplicado (costo real y precio del revendedor)', true); renderStockLista(); }
 }
 
 // 🆕 Costo real puntual por producto, pegando "nombre - precio" (ver
